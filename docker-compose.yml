@@ -1,0 +1,85 @@
+name: ${COMPOSE_PROJECT_NAME:-cyberfusion_fresh01}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB_NAME:-cyberfusion_fresh01}"
+      POSTGRES_USER: cf_bootstrap
+      POSTGRES_PASSWORD: "${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in .env}"
+      DB_MIGRATOR_PASSWORD: "${DB_MIGRATOR_PASSWORD:?Set DB_MIGRATOR_PASSWORD in .env}"
+      DB_APP_PASSWORD: "${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}"
+      DB_WORKER_PASSWORD: "${DB_WORKER_PASSWORD:?Set DB_WORKER_PASSWORD in .env}"
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
+    volumes:
+      - cyberfusion_pgdata_fresh01:/var/lib/postgresql/data
+      - ./infra/postgres/init/010-create-application-roles.sh:/docker-entrypoint-initdb.d/010-create-application-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cf_bootstrap -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      APP_ENV: development
+      DATABASE_URL: "postgresql+psycopg://cf_app:${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}@db:5432/${POSTGRES_DB_NAME:-cyberfusion_fresh01}"
+      MIGRATION_DATABASE_URL: "postgresql+psycopg://cf_migrator:${DB_MIGRATOR_PASSWORD:?Set DB_MIGRATOR_PASSWORD in .env}@db:5432/${POSTGRES_DB_NAME:-cyberfusion_fresh01}"
+      DB_WORKER_PASSWORD: "${DB_WORKER_PASSWORD:?Set DB_WORKER_PASSWORD in .env}"
+      CYBERFUSION_WORKER_ID: "${CYBERFUSION_WORKER_ID:-cyberfusion-worker-01}"
+      CYBERFUSION_WORKER_TOKEN: "${CYBERFUSION_WORKER_TOKEN:?Set CYBERFUSION_WORKER_TOKEN in .env}"
+      WORKER_DATABASE_URL: "postgresql+psycopg://cf_worker:${DB_WORKER_PASSWORD:?Set DB_WORKER_PASSWORD in .env}@db:5432/${POSTGRES_DB_NAME:-cyberfusion_fresh01}"
+    command: ["sh", "-c", "alembic upgrade head && python -m app.cli seed-rbac && python -m app.cli grant-runtime-permissions && python -m app.cli ensure-worker-role-grants && python -m app.cli register-worker && python scripts/verify_postgres.py"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      APP_ENV: development
+      DATABASE_URL: "postgresql+psycopg://cf_app:${DB_APP_PASSWORD:?Set DB_APP_PASSWORD in .env}@db:5432/${POSTGRES_DB_NAME:-cyberfusion_fresh01}"
+      SESSION_COOKIE_NAME: cf_session
+      SESSION_COOKIE_SECURE: "false"
+      SESSION_COOKIE_SAMESITE: lax
+      SESSION_TTL_MINUTES: "30"
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-18080}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    profiles: ["worker"]
+    environment:
+      APP_ENV: development
+      WORKER_DATABASE_URL: "postgresql+psycopg://cf_worker:${DB_WORKER_PASSWORD:?Set DB_WORKER_PASSWORD in .env}@db:5432/${POSTGRES_DB_NAME:-cyberfusion_fresh01}"
+      CYBERFUSION_WORKER_ID: "${CYBERFUSION_WORKER_ID:-cyberfusion-worker-01}"
+      CYBERFUSION_WORKER_TOKEN: "${CYBERFUSION_WORKER_TOKEN:?Set CYBERFUSION_WORKER_TOKEN in .env}"
+      WORKER_LEASE_SECONDS: "60"
+      LOG_LEVEL: INFO
+    command: ["python", "-m", "app.worker.main"]
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  cyberfusion_pgdata_fresh01:

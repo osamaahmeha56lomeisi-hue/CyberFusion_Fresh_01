@@ -365,6 +365,22 @@ def _prepare_manifest(
                 "sandbox_required_before_execution": True,
             },
         }
+        # Re-check lease ownership immediately before persisting the manifest.
+        # The job row remains locked throughout this transaction, preventing a
+        # concurrent claimant from replacing the fencing generation.
+        finalize_now = utcnow()
+        if (
+            job.status != "RUNNING"
+            or job.locked_by != worker_id
+            or job.lease_token != lease_token
+            or job.lease_generation != generation
+            or job.locked_until is None
+            or _utc(job.locked_until) <= finalize_now
+        ):
+            raise WorkerLeaseError(
+                "Worker lease expired or was fenced before manifest finalization"
+            )
+
         manifest_hash = hashlib.sha256(_canonical_json(manifest_json).encode("utf-8")).hexdigest()
         manifest = ExecutionManifest(
             job_id=job.id,

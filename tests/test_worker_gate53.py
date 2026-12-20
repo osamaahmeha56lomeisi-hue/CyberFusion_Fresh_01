@@ -244,3 +244,40 @@ def test_supervisor_recovers_expired_fenced_lease(session_factory):
         assert recovery is not None
         event = db.scalar(select(AuditEvent).where(AuditEvent.action == "JOB_LEASE_EXPIRED"))
         assert event is not None
+
+
+def test_worker_does_not_persist_manifest_if_lease_expires_before_finalization(session_factory, monkeypatch):
+    """The final fencing check must reject a lease that expires during preparation."""
+    from datetime import timedelta
+    from uuid import UUID
+
+    from app.worker import supervisor
+
+    job_id, _ = _create_queued_job(session_factory)
+    claim_time = utcnow()
+    claim = supervisor._claim_one(
+        session_factory,
+        worker_id=WORKER_ID,
+        worker_token=WORKER_TOKEN,
+        lease_seconds=60,
+    )
+    assert claim is not None
+    # The initial preparation check sees a valid lease; the final check sees it expired.
+    ticks = iter([claim_time + timedelta(seconds=1), claim_time + timedelta(seconds=61)])
+    monkeypatch.setattr(supervisor, "utcnow", lambda: next(ticks))
+
+    with pytest.raises(supervisor.WorkerLeaseError, match="expired or was fenced"):
+        supervisor._prepare_manifest(
+            session_factory,
+            claim=claim,
+            worker_id=WORKER_ID,
+            worker_token=WORKER_TOKEN,
+        )
+
+    with session_factory() as db:
+        job = db.get(Job, UUID(job_id))
+        assert job is not None and job.status == "RUNNING"
+        assert job.lease_token is not None
+        assert db.scalar(select(ExecutionManifest)) is None
+        assert db.scalar(select(OutboxEvent)) is None
+        assert db.scalar(select(AuditEvent).where(AuditEvent.action == "JOB_MANIFEST_PREPARED")) is None

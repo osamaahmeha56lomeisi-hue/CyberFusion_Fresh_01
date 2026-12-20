@@ -63,10 +63,12 @@ jobs:
       APP_ENV: test
       DATABASE_URL: postgresql+psycopg://cf_app:cf_app_ci_password@127.0.0.1:5432/cyberfusion
       MIGRATION_DATABASE_URL: postgresql+psycopg://cf_migrator:cf_migrator_ci_password@127.0.0.1:5432/cyberfusion
+      WORKER_DATABASE_URL: postgresql+psycopg://cf_worker:cf_worker_ci_password@127.0.0.1:5432/cyberfusion
       POSTGRES_USER: cf_bootstrap
       POSTGRES_DB: cyberfusion
       DB_MIGRATOR_PASSWORD: cf_migrator_ci_password
       DB_APP_PASSWORD: cf_app_ci_password
+      DB_WORKER_PASSWORD: cf_worker_ci_password
       PGPASSWORD: cf_bootstrap_ci_password
       PGHOST: 127.0.0.1
       PGPORT: "5432"
@@ -96,6 +98,7 @@ jobs:
           alembic upgrade head
           python -m app.cli seed-rbac
           python -m app.cli grant-runtime-permissions
+          python -m app.cli ensure-worker-role-grants
 
       - name: Verify PostgreSQL runtime roles, triggers, and queue locking
         run: python scripts/verify_postgres.py

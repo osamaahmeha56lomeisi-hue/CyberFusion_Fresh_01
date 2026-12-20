@@ -251,6 +251,7 @@ def test_worker_does_not_persist_manifest_if_lease_expires_before_finalization(s
     from datetime import timedelta
     from uuid import UUID
 
+    from app.models import OutboxEvent
     from app.worker import supervisor
 
     job_id, _ = _create_queued_job(session_factory)

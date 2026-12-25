@@ -315,7 +315,7 @@ def test_postgres_two_worker_sessions_claim_one_job():
     from sqlalchemy import create_engine, func
     from sqlalchemy.orm import sessionmaker
 
-    from app.worker.supervisor import _claim_one
+    from app.worker.supervisor import _claim_one, _prepare_manifest
 
     migration_url = os.environ.get("MIGRATION_DATABASE_URL")
     worker_url = os.environ.get("WORKER_DATABASE_URL")
@@ -348,31 +348,49 @@ def test_postgres_two_worker_sessions_claim_one_job():
 
         start_together = Barrier(2)
 
+        identities = [
+            (WORKER_ID, WORKER_TOKEN),
+            (second_worker_id, second_worker_token),
+        ]
+
         def claim(worker_id: str, token: str):
             start_together.wait(timeout=10)
-            return _claim_one(
+            outcome = _claim_one(
                 worker_factory,
                 worker_id=worker_id,
                 worker_token=token,
                 lease_seconds=60,
             )
+            return worker_id, token, outcome
 
         with ThreadPoolExecutor(max_workers=2) as pool:
-            first = pool.submit(claim, WORKER_ID, WORKER_TOKEN)
-            second = pool.submit(claim, second_worker_id, second_worker_token)
-            outcomes = [first.result(timeout=20), second.result(timeout=20)]
+            futures = [pool.submit(claim, worker_id, token) for worker_id, token in identities]
+            outcomes = [future.result(timeout=20) for future in futures]
 
-        claims = [outcome for outcome in outcomes if outcome is not None]
+        claims = [outcome for outcome in outcomes if outcome[2] is not None]
         assert len(claims) == 1, f"Expected exactly one worker claim, got {outcomes!r}"
+        winning_worker_id, winning_worker_token, claim_data = claims[0]
+
+        # Complete the preparation path using the dedicated least-privilege worker
+        # connection, not the migration owner connection.
+        prepared = _prepare_manifest(
+            worker_factory,
+            claim=claim_data,
+            worker_id=winning_worker_id,
+            worker_token=winning_worker_token,
+        )
+        assert prepared["status"] == "NEEDS_REVIEW"
+        assert prepared["execution_enabled"] is False
+        assert prepared["manifest_hash_valid"] is True
 
         with migration_factory() as db:
             job = db.get(Job, UUID(job_id))
             assert job is not None
-            assert job.status == "RUNNING"
+            assert job.status == "NEEDS_REVIEW"
             assert job.attempt == 1
             assert job.lease_generation == 1
-            assert job.lease_token is not None
-            assert job.locked_by in {WORKER_ID, second_worker_id}
+            assert job.lease_token is None
+            assert job.locked_by is None
             assert db.scalar(
                 select(func.count()).select_from(JobEvent).where(
                     JobEvent.job_id == job.id,
@@ -391,6 +409,12 @@ def test_postgres_two_worker_sessions_claim_one_job():
                     PolicyDecision.job_id == str(job.id),
                 )
             ) == 1
+            manifest = db.scalar(
+                select(ExecutionManifest).where(ExecutionManifest.job_id == job.id)
+            )
+            assert manifest is not None
+            assert verify_manifest_hash(manifest.manifest_json, manifest.manifest_hash)
+            assert manifest.manifest_json["execution"]["tool_execution_enabled"] is False
     finally:
         worker_engine.dispose()
         migration_engine.dispose()

@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -97,6 +97,8 @@ def _create_queued_job(session_factory, *, corrupt_snapshot: bool = False, handl
             approved_at=now,
             created_at=now,
         ))
+        # Persist the complete scope graph before inserting the assessment FK.
+        db.flush()
         db.add(Assessment(
             id=assessment_id,
             scope_id=scope_id,
@@ -154,9 +156,9 @@ def test_worker_claims_and_prepares_immutable_non_executable_manifest(session_fa
     assert result["manifest_hash_valid"] is True
 
     with session_factory() as db:
-        job = db.get(Job, uuid4()) if False else db.get(Job, UUID(job_id))
-        assessment = db.get(Assessment, __import__("uuid").UUID(assessment_id))
-        manifest = db.scalar(select(ExecutionManifest).where(ExecutionManifest.job_id == __import__("uuid").UUID(job_id)))
+        job = db.get(Job, UUID(job_id))
+        assessment = db.get(Assessment, UUID(assessment_id))
+        manifest = db.scalar(select(ExecutionManifest).where(ExecutionManifest.job_id == UUID(job_id)))
         assert job is not None and job.status == "NEEDS_REVIEW"
         assert job.locked_by is None and job.lease_token is None
         assert job.lease_generation == 1 and job.attempt == 1
@@ -345,7 +347,7 @@ def test_postgres_two_worker_sessions_claim_one_job():
         assert len(claims) == 1, f"Expected exactly one worker claim, got {outcomes!r}"
 
         with migration_factory() as db:
-            job = db.get(Job, __import__("uuid").UUID(job_id))
+            job = db.get(Job, UUID(job_id))
             assert job is not None
             assert job.status == "RUNNING"
             assert job.attempt == 1

@@ -14,6 +14,7 @@ from app.models import (
     ExecutionManifest,
     Job,
     JobEvent,
+    OutboxEvent,
     PolicyDecision,
     Role,
     Scope,
@@ -418,6 +419,18 @@ def test_postgres_two_worker_sessions_claim_one_job():
             assert manifest is not None
             assert verify_manifest_hash(manifest.manifest_json, manifest.manifest_hash)
             assert manifest.manifest_json["execution"]["tool_execution_enabled"] is False
+            assert db.scalar(
+                select(func.count()).select_from(OutboxEvent).where(
+                    OutboxEvent.event_type == "JOB_MANIFEST_PREPARED",
+                    OutboxEvent.aggregate_id == job.id,
+                )
+            ) == 1
+            assert db.scalar(
+                select(func.count()).select_from(AuditEvent).where(
+                    AuditEvent.action == "JOB_MANIFEST_PREPARED",
+                    AuditEvent.resource_id == job.id,
+                )
+            ) == 1
     finally:
         worker_engine.dispose()
         migration_engine.dispose()

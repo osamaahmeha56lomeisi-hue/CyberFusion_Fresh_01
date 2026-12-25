@@ -78,14 +78,17 @@ def _registered_worker(
 
 
 def _recover_expired_leases(
-    session_factory: sessionmaker[Session], *, worker_id: str, allowed_job_types: set[str]
+    session_factory: sessionmaker[Session], *, worker_id: str, worker_token: str
 ) -> int:
-    """Recover only expired jobs covered by this worker's current registration allowlist."""
-    if not allowed_job_types:
-        return 0
+    """Recover expired jobs only while holding the worker's current authorization lock."""
     now = utcnow()
     recovered = 0
     with session_factory() as db:
+        registration = _registered_worker(db, worker_id=worker_id, worker_token=worker_token)
+        allowed_job_types = set(registration.allowed_job_types).intersection(_ALLOWED_JOB_TYPES)
+        if not allowed_job_types:
+            db.commit()
+            return 0
         statement = (
             select(Job)
             .where(
@@ -491,14 +494,6 @@ def _quarantine_invalid_job(
     return {"status": "NEEDS_REVIEW", "job_id": str(job.id), "reason": code, "manifest_created": False}
 
 
-def _verify_worker_identity(
-    session_factory: sessionmaker[Session], *, worker_id: str, worker_token: str
-) -> set[str]:
-    with session_factory() as db:
-        registration = _registered_worker(db, worker_id=worker_id, worker_token=worker_token)
-        return set(registration.allowed_job_types).intersection(_ALLOWED_JOB_TYPES)
-
-
 def run_once(
     session_factory: sessionmaker[Session],
     *,
@@ -517,11 +512,8 @@ def run_once(
     if not 15 <= lease_seconds <= 600:
         raise ValueError("lease_seconds must be between 15 and 600")
 
-    allowed_job_types = _verify_worker_identity(
-        session_factory, worker_id=worker_id, worker_token=worker_token
-    )
     _recover_expired_leases(
-        session_factory, worker_id=worker_id, allowed_job_types=allowed_job_types
+        session_factory, worker_id=worker_id, worker_token=worker_token
     )
     claim = _claim_one(
         session_factory, worker_id=worker_id, worker_token=worker_token,

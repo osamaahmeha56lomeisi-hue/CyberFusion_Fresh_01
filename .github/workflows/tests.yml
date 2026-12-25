@@ -26,6 +26,21 @@ jobs:
       - name: Install project and development dependencies
         run: python -m pip install --upgrade pip && python -m pip install -e '.[dev]'
 
+      - name: Enforce Ruff static analysis
+        run: ruff check app migrations tests scripts
+
+      - name: Validate Docker Compose configuration
+        env:
+          POSTGRES_BOOTSTRAP_PASSWORD: ci-bootstrap-placeholder
+          DB_MIGRATOR_PASSWORD: ci-migrator-placeholder
+          DB_APP_PASSWORD: ci-app-placeholder
+          DB_WORKER_PASSWORD: ci-worker-placeholder
+          CYBERFUSION_WORKER_TOKEN: ci-worker-token-placeholder
+        run: docker compose config --quiet
+
+      - name: Build application container image
+        run: docker build --tag cyberfusion:ci --file Dockerfile .
+
       - name: Compile Python sources
         run: python -m compileall -q app migrations tests scripts
 

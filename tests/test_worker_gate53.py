@@ -368,7 +368,10 @@ def test_postgres_two_worker_sessions_claim_one_job():
             outcomes = [future.result(timeout=20) for future in futures]
 
         claims = [outcome for outcome in outcomes if outcome[2] is not None]
-        assert len(claims) == 1, f"Expected exactly one worker claim, got {outcomes!r}"
+        outcome_summary = [(worker_id, outcome is not None) for worker_id, _, outcome in outcomes]
+        assert len(claims) == 1, (
+            f"Expected exactly one worker claim; claimed status by worker: {outcome_summary!r}"
+        )
         winning_worker_id, winning_worker_token, claim_data = claims[0]
 
         # Complete the preparation path using the dedicated least-privilege worker

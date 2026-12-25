@@ -369,7 +369,7 @@ def test_postgres_two_worker_sessions_claim_one_job():
             assert db.scalar(
                 select(func.count()).select_from(PolicyDecision).where(
                     PolicyDecision.action == "job.claim",
-                    PolicyDecision.job_id == job.id,
+                    PolicyDecision.job_id == str(job.id),
                 )
             ) == 1
     finally:

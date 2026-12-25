@@ -8,6 +8,8 @@ Gate 5.3 adds an authenticated worker identity, least-privilege PostgreSQL login
 
 Actual tool execution remains disabled until Gate 5.4 has completed the sandbox and network-egress enforcement implementation and verification.
 
+**Important network-boundary clarification:** the current Compose worker joins the default Compose bridge network so it can reach PostgreSQL. The Gate 5.3 manifest's `external_network_access=false` is a policy/manifest value, not an OS- or network-layer egress control. The worker code path does not initiate external requests, but the container is not yet proven or configured as network-isolated. Do not treat this as an enforced egress deny. Gate 5.4 must implement and test destination-restricted egress, DNS pinning, and sandbox network boundaries before any tool execution is enabled.
+
 ## New persistence model
 
 - `worker_registrations`: worker ID, SHA-256 token digest, allowed internal job types, status, and last-seen timestamp. Authorization reads take a row lock so revocation or token rotation is serialized with claims, recovery, and manifest preparation. The token itself is never stored.

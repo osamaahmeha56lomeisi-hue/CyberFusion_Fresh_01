@@ -45,6 +45,8 @@ A stale worker cannot complete preparation after its lease expires or is superse
 - `CYBERFUSION_WORKER_ID`: registered worker identifier.
 - `CYBERFUSION_WORKER_TOKEN`: random worker authentication token (stored hashed in PostgreSQL).
 
+The PowerShell installer validates the worker process exit code and parses its JSON result. It fails unless the worker returns `NEEDS_REVIEW`, a valid manifest hash, a manifest ID, and `execution_enabled=false`; a zero exit code with `NO_WORK` is not accepted as a successful deployment check.
+
 `WORKER_DATABASE_URL` is assembled inside Compose and is not stored with a plaintext password in the source package.
 
 ## Verification performed in CI

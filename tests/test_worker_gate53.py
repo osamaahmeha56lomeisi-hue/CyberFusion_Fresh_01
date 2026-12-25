@@ -282,3 +282,93 @@ def test_worker_does_not_persist_manifest_if_lease_expires_before_finalization(s
         assert db.scalar(select(ExecutionManifest)) is None
         assert db.scalar(select(OutboxEvent)) is None
         assert db.scalar(select(AuditEvent).where(AuditEvent.action == "JOB_MANIFEST_PREPARED")) is None
+
+
+def test_postgres_two_worker_sessions_claim_one_job():
+    """Exercise the real supervisor claim path with two independent PostgreSQL sessions."""
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    from sqlalchemy import create_engine, func
+    from sqlalchemy.orm import sessionmaker
+
+    from app.worker.supervisor import _claim_one
+
+    migration_url = os.environ.get("MIGRATION_DATABASE_URL")
+    worker_url = os.environ.get("WORKER_DATABASE_URL")
+    if not migration_url or not worker_url:
+        pytest.skip("PostgreSQL migration and worker URLs are required for this integration test")
+
+    migration_engine = create_engine(migration_url, pool_pre_ping=True)
+    worker_engine = create_engine(worker_url, pool_pre_ping=True)
+    migration_factory = sessionmaker(
+        bind=migration_engine, autoflush=False, expire_on_commit=False
+    )
+    worker_factory = sessionmaker(
+        bind=worker_engine, autoflush=False, expire_on_commit=False
+    )
+    second_worker_id = "test-worker-gate53-concurrent-2"
+    second_worker_token = "b" * 64
+
+    try:
+        job_id, _ = _create_queued_job(migration_factory)
+        with migration_factory() as db:
+            db.add(WorkerRegistration(
+                worker_id=second_worker_id,
+                token_hash=hashlib.sha256(second_worker_token.encode("utf-8")).hexdigest(),
+                allowed_job_types=["INTERNAL_NOOP"],
+                status="ACTIVE",
+                created_at=utcnow(),
+                updated_at=utcnow(),
+            ))
+            db.commit()
+
+        start_together = Barrier(2)
+
+        def claim(worker_id: str, token: str):
+            start_together.wait(timeout=10)
+            return _claim_one(
+                worker_factory,
+                worker_id=worker_id,
+                worker_token=token,
+                lease_seconds=60,
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(claim, WORKER_ID, WORKER_TOKEN)
+            second = pool.submit(claim, second_worker_id, second_worker_token)
+            outcomes = [first.result(timeout=20), second.result(timeout=20)]
+
+        claims = [outcome for outcome in outcomes if outcome is not None]
+        assert len(claims) == 1, f"Expected exactly one worker claim, got {outcomes!r}"
+
+        with migration_factory() as db:
+            job = db.get(Job, __import__("uuid").UUID(job_id))
+            assert job is not None
+            assert job.status == "RUNNING"
+            assert job.attempt == 1
+            assert job.lease_generation == 1
+            assert job.lease_token is not None
+            assert job.locked_by in {WORKER_ID, second_worker_id}
+            assert db.scalar(
+                select(func.count()).select_from(JobEvent).where(
+                    JobEvent.job_id == job.id,
+                    JobEvent.new_status == "RUNNING",
+                )
+            ) == 1
+            assert db.scalar(
+                select(func.count()).select_from(AuditEvent).where(
+                    AuditEvent.action == "JOB_CLAIMED",
+                    AuditEvent.resource_id == job.id,
+                )
+            ) == 1
+            assert db.scalar(
+                select(func.count()).select_from(PolicyDecision).where(
+                    PolicyDecision.action == "job.claim",
+                    PolicyDecision.job_id == job.id,
+                )
+            ) == 1
+    finally:
+        worker_engine.dispose()
+        migration_engine.dispose()

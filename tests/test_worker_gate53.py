@@ -154,7 +154,7 @@ def test_worker_claims_and_prepares_immutable_non_executable_manifest(session_fa
     assert result["manifest_hash_valid"] is True
 
     with session_factory() as db:
-        job = db.get(Job, uuid4()) if False else db.get(Job, __import__("uuid").UUID(job_id))
+        job = db.get(Job, uuid4()) if False else db.get(Job, UUID(job_id))
         assessment = db.get(Assessment, __import__("uuid").UUID(assessment_id))
         manifest = db.scalar(select(ExecutionManifest).where(ExecutionManifest.job_id == __import__("uuid").UUID(job_id)))
         assert job is not None and job.status == "NEEDS_REVIEW"
@@ -289,6 +289,7 @@ def test_postgres_two_worker_sessions_claim_one_job():
     import os
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
+    from uuid import UUID
 
     from sqlalchemy import create_engine, func
     from sqlalchemy.orm import sessionmaker

@@ -29,6 +29,25 @@ jobs:
       - name: Compile Python sources
         run: python -m compileall -q app migrations tests scripts
 
+      - name: Parse PowerShell deployment scripts
+        shell: pwsh
+        run: |
+          $files = @(
+            "Initialize-CyberFusion.ps1",
+            "scripts/Install-Gate53.ps1",
+            "scripts/verify-gate522.ps1",
+            "scripts/verify-gate53.ps1"
+          )
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $file), [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List | Out-String | Write-Error
+            }
+            Write-Host "PASS: $file"
+          }
+
       - name: Run test suite with coverage
         run: pytest --cov=app --cov-report=term-missing --cov-fail-under=80 -q
 

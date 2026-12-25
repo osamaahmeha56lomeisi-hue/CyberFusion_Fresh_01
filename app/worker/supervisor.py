@@ -62,8 +62,13 @@ def verify_manifest_hash(manifest_json: dict[str, Any], expected_hash: str) -> b
 def _registered_worker(
     db: Session, *, worker_id: str, worker_token: str
 ) -> WorkerRegistration:
+    # Serialize worker authorization with registration revocation/rotation.
+    # The worker role has column-scoped UPDATE permission for its heartbeat fields,
+    # which is sufficient for PostgreSQL row-level SELECT FOR UPDATE.
     registration = db.scalar(
-        select(WorkerRegistration).where(WorkerRegistration.worker_id == worker_id)
+        select(WorkerRegistration)
+        .where(WorkerRegistration.worker_id == worker_id)
+        .with_for_update()
     )
     if registration is None or registration.status != "ACTIVE":
         raise WorkerAuthorizationError("Worker is not registered or has been revoked")

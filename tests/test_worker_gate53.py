@@ -191,6 +191,25 @@ def test_worker_rejects_invalid_registration_token(session_factory):
         assert db.scalar(select(ExecutionManifest)) is None
 
 
+def test_worker_rejects_revoked_registration(session_factory):
+    _create_queued_job(session_factory)
+    with session_factory() as db:
+        registration = db.scalar(
+            select(WorkerRegistration).where(WorkerRegistration.worker_id == WORKER_ID)
+        )
+        assert registration is not None
+        registration.status = "REVOKED"
+        db.commit()
+
+    with pytest.raises(WorkerAuthorizationError, match="revoked"):
+        run_once(session_factory, worker_id=WORKER_ID, worker_token=WORKER_TOKEN)
+
+    with session_factory() as db:
+        job = db.scalar(select(Job))
+        assert job is not None and job.status == "QUEUED"
+        assert db.scalar(select(ExecutionManifest)) is None
+
+
 def test_worker_quarantines_snapshot_hash_mismatch_without_manifest(session_factory):
     _create_queued_job(session_factory, corrupt_snapshot=True)
     result = run_once(session_factory, worker_id=WORKER_ID, worker_token=WORKER_TOKEN)

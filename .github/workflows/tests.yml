@@ -103,5 +103,8 @@ jobs:
       - name: Verify PostgreSQL runtime roles, triggers, and queue locking
         run: python scripts/verify_postgres.py
 
+      - name: Verify concurrent PostgreSQL worker claims
+        run: pytest tests/test_worker_gate53.py::test_postgres_two_worker_sessions_claim_one_job -q
+
       - name: Verify PostgreSQL Alembic schema drift
         run: alembic check

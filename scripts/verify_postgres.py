@@ -132,6 +132,43 @@ def main() -> None:
             connection.execute(text("SELECT id FROM jobs WHERE false FOR UPDATE SKIP LOCKED")).all()
             results["skip_locked_syntax"] = "PASS"
 
+            # Exercise SKIP LOCKED with two independent PostgreSQL connections.
+            # The probe row is created inside connection A's transaction and is
+            # rolled back; connection B must not see/claim the locked row.
+            probe_job_id = uuid4()
+            probe_key = f"gate53-skip-locked-{probe_job_id}"
+            with migration_engine.connect() as claimant_a, migration_engine.connect() as claimant_b:
+                tx_a = claimant_a.begin()
+                claimant_a.execute(
+                    text(
+                        "INSERT INTO jobs "
+                        "(id, assessment_id, job_type, status, priority, idempotency_key, payload, "
+                        "attempt, max_attempts, available_at, created_at, updated_at, lease_generation) "
+                        "VALUES (:id, NULL, 'INTERNAL_NOOP', 'QUEUED', 1, :key, "
+                        "CAST(:payload AS JSON), 0, 1, :now, :now, :now, 0)"
+                    ),
+                    {
+                        "id": probe_job_id,
+                        "key": probe_key,
+                        "payload": json.dumps({"handler": "internal.noop", "execution_enabled": False}),
+                        "now": datetime.now(timezone.utc),
+                    },
+                )
+                locked = claimant_a.execute(
+                    text("SELECT id FROM jobs WHERE id = :id FOR UPDATE SKIP LOCKED"),
+                    {"id": probe_job_id},
+                ).scalar_one_or_none()
+                _check(locked == probe_job_id, "First PostgreSQL claimant did not lock its probe job")
+                tx_b = claimant_b.begin()
+                skipped = claimant_b.execute(
+                    text("SELECT id FROM jobs WHERE id = :id FOR UPDATE SKIP LOCKED"),
+                    {"id": probe_job_id},
+                ).scalar_one_or_none()
+                _check(skipped is None, "Second PostgreSQL claimant did not skip the locked job")
+                tx_b.rollback()
+                tx_a.rollback()
+            results["skip_locked_two_connection_contention"] = "PASS"
+
             # Prove the audit trigger rejects mutation. End the inspection transaction,
             # then use an outer transaction plus a savepoint so the probe leaves no row.
             connection.rollback()

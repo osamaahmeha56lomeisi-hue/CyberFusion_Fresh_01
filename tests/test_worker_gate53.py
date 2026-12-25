@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 from datetime import timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select
@@ -14,6 +14,7 @@ from app.models import (
     ExecutionManifest,
     Job,
     JobEvent,
+    OutboxEvent,
     PolicyDecision,
     Role,
     Scope,
@@ -97,6 +98,8 @@ def _create_queued_job(session_factory, *, corrupt_snapshot: bool = False, handl
             approved_at=now,
             created_at=now,
         ))
+        # Persist the complete scope graph before inserting the assessment FK.
+        db.flush()
         db.add(Assessment(
             id=assessment_id,
             scope_id=scope_id,
@@ -154,9 +157,9 @@ def test_worker_claims_and_prepares_immutable_non_executable_manifest(session_fa
     assert result["manifest_hash_valid"] is True
 
     with session_factory() as db:
-        job = db.get(Job, uuid4()) if False else db.get(Job, __import__("uuid").UUID(job_id))
-        assessment = db.get(Assessment, __import__("uuid").UUID(assessment_id))
-        manifest = db.scalar(select(ExecutionManifest).where(ExecutionManifest.job_id == __import__("uuid").UUID(job_id)))
+        job = db.get(Job, UUID(job_id))
+        assessment = db.get(Assessment, UUID(assessment_id))
+        manifest = db.scalar(select(ExecutionManifest).where(ExecutionManifest.job_id == UUID(job_id)))
         assert job is not None and job.status == "NEEDS_REVIEW"
         assert job.locked_by is None and job.lease_token is None
         assert job.lease_generation == 1 and job.attempt == 1
@@ -183,6 +186,25 @@ def test_worker_rejects_invalid_registration_token(session_factory):
     _create_queued_job(session_factory)
     with pytest.raises(WorkerAuthorizationError):
         run_once(session_factory, worker_id=WORKER_ID, worker_token="wrong-token-" + "x" * 32)
+    with session_factory() as db:
+        job = db.scalar(select(Job))
+        assert job is not None and job.status == "QUEUED"
+        assert db.scalar(select(ExecutionManifest)) is None
+
+
+def test_worker_rejects_revoked_registration(session_factory):
+    _create_queued_job(session_factory)
+    with session_factory() as db:
+        registration = db.scalar(
+            select(WorkerRegistration).where(WorkerRegistration.worker_id == WORKER_ID)
+        )
+        assert registration is not None
+        registration.status = "REVOKED"
+        db.commit()
+
+    with pytest.raises(WorkerAuthorizationError, match="revoked"):
+        run_once(session_factory, worker_id=WORKER_ID, worker_token=WORKER_TOKEN)
+
     with session_factory() as db:
         job = db.scalar(select(Job))
         assert job is not None and job.status == "QUEUED"
@@ -244,3 +266,171 @@ def test_supervisor_recovers_expired_fenced_lease(session_factory):
         assert recovery is not None
         event = db.scalar(select(AuditEvent).where(AuditEvent.action == "JOB_LEASE_EXPIRED"))
         assert event is not None
+
+
+def test_worker_does_not_persist_manifest_if_lease_expires_before_finalization(session_factory, monkeypatch):
+    """The final fencing check must reject a lease that expires during preparation."""
+    from datetime import timedelta
+    from uuid import UUID
+
+    from app.models import OutboxEvent
+    from app.worker import supervisor
+
+    job_id, _ = _create_queued_job(session_factory)
+    claim_time = utcnow()
+    claim = supervisor._claim_one(
+        session_factory,
+        worker_id=WORKER_ID,
+        worker_token=WORKER_TOKEN,
+        lease_seconds=60,
+    )
+    assert claim is not None
+    # The initial preparation check sees a valid lease; the final check sees it expired.
+    ticks = iter([claim_time + timedelta(seconds=1), claim_time + timedelta(seconds=61)])
+    monkeypatch.setattr(supervisor, "utcnow", lambda: next(ticks))
+
+    with pytest.raises(supervisor.WorkerLeaseError, match="expired or was fenced"):
+        supervisor._prepare_manifest(
+            session_factory,
+            claim=claim,
+            worker_id=WORKER_ID,
+            worker_token=WORKER_TOKEN,
+        )
+
+    with session_factory() as db:
+        job = db.get(Job, UUID(job_id))
+        assert job is not None and job.status == "RUNNING"
+        assert job.lease_token is not None
+        assert db.scalar(select(ExecutionManifest)) is None
+        assert db.scalar(select(OutboxEvent)) is None
+        assert db.scalar(select(AuditEvent).where(AuditEvent.action == "JOB_MANIFEST_PREPARED")) is None
+
+
+def test_postgres_two_worker_sessions_claim_one_job():
+    """Exercise the real supervisor claim path with two independent PostgreSQL sessions."""
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from uuid import UUID
+
+    from sqlalchemy import create_engine, func
+    from sqlalchemy.orm import sessionmaker
+
+    from app.worker.supervisor import _claim_one, _prepare_manifest
+
+    migration_url = os.environ.get("MIGRATION_DATABASE_URL")
+    worker_url = os.environ.get("WORKER_DATABASE_URL")
+    if not migration_url or not worker_url:
+        pytest.skip("PostgreSQL migration and worker URLs are required for this integration test")
+
+    migration_engine = create_engine(migration_url, pool_pre_ping=True)
+    worker_engine = create_engine(worker_url, pool_pre_ping=True)
+    migration_factory = sessionmaker(
+        bind=migration_engine, autoflush=False, expire_on_commit=False
+    )
+    worker_factory = sessionmaker(
+        bind=worker_engine, autoflush=False, expire_on_commit=False
+    )
+    second_worker_id = "test-worker-gate53-concurrent-2"
+    second_worker_token = "b" * 64
+
+    try:
+        job_id, _ = _create_queued_job(migration_factory)
+        with migration_factory() as db:
+            db.add(WorkerRegistration(
+                worker_id=second_worker_id,
+                token_hash=hashlib.sha256(second_worker_token.encode("utf-8")).hexdigest(),
+                allowed_job_types=["INTERNAL_NOOP"],
+                status="ACTIVE",
+                created_at=utcnow(),
+                updated_at=utcnow(),
+            ))
+            db.commit()
+
+        start_together = Barrier(2)
+
+        identities = [
+            (WORKER_ID, WORKER_TOKEN),
+            (second_worker_id, second_worker_token),
+        ]
+
+        def claim(worker_id: str, token: str):
+            start_together.wait(timeout=10)
+            outcome = _claim_one(
+                worker_factory,
+                worker_id=worker_id,
+                worker_token=token,
+                lease_seconds=60,
+            )
+            return worker_id, token, outcome
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(claim, worker_id, token) for worker_id, token in identities]
+            outcomes = [future.result(timeout=20) for future in futures]
+
+        claims = [outcome for outcome in outcomes if outcome[2] is not None]
+        outcome_summary = [(worker_id, outcome is not None) for worker_id, _, outcome in outcomes]
+        assert len(claims) == 1, (
+            f"Expected exactly one worker claim; claimed status by worker: {outcome_summary!r}"
+        )
+        winning_worker_id, winning_worker_token, claim_data = claims[0]
+
+        # Complete the preparation path using the dedicated least-privilege worker
+        # connection, not the migration owner connection.
+        prepared = _prepare_manifest(
+            worker_factory,
+            claim=claim_data,
+            worker_id=winning_worker_id,
+            worker_token=winning_worker_token,
+        )
+        assert prepared["status"] == "NEEDS_REVIEW"
+        assert prepared["execution_enabled"] is False
+        assert prepared["manifest_hash_valid"] is True
+
+        with migration_factory() as db:
+            job = db.get(Job, UUID(job_id))
+            assert job is not None
+            assert job.status == "NEEDS_REVIEW"
+            assert job.attempt == 1
+            assert job.lease_generation == 1
+            assert job.lease_token is None
+            assert job.locked_by is None
+            assert db.scalar(
+                select(func.count()).select_from(JobEvent).where(
+                    JobEvent.job_id == job.id,
+                    JobEvent.new_status == "RUNNING",
+                )
+            ) == 1
+            assert db.scalar(
+                select(func.count()).select_from(AuditEvent).where(
+                    AuditEvent.action == "JOB_CLAIMED",
+                    AuditEvent.resource_id == job.id,
+                )
+            ) == 1
+            assert db.scalar(
+                select(func.count()).select_from(PolicyDecision).where(
+                    PolicyDecision.action == "job.claim",
+                    PolicyDecision.job_id == str(job.id),
+                )
+            ) == 1
+            manifest = db.scalar(
+                select(ExecutionManifest).where(ExecutionManifest.job_id == job.id)
+            )
+            assert manifest is not None
+            assert verify_manifest_hash(manifest.manifest_json, manifest.manifest_hash)
+            assert manifest.manifest_json["execution"]["tool_execution_enabled"] is False
+            assert db.scalar(
+                select(func.count()).select_from(OutboxEvent).where(
+                    OutboxEvent.event_type == "JOB_MANIFEST_PREPARED",
+                    OutboxEvent.aggregate_id == job.id,
+                )
+            ) == 1
+            assert db.scalar(
+                select(func.count()).select_from(AuditEvent).where(
+                    AuditEvent.action == "JOB_MANIFEST_PREPARED",
+                    AuditEvent.resource_id == job.id,
+                )
+            ) == 1
+    finally:
+        worker_engine.dispose()
+        migration_engine.dispose()

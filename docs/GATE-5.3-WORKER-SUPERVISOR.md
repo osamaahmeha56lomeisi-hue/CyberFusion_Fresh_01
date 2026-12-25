@@ -8,9 +8,11 @@ Gate 5.3 adds an authenticated worker identity, least-privilege PostgreSQL login
 
 Actual tool execution remains disabled until Gate 5.4 has completed the sandbox and network-egress enforcement implementation and verification.
 
+**Important network-boundary clarification:** the current Compose worker joins the default Compose bridge network so it can reach PostgreSQL. The Gate 5.3 manifest's `external_network_access=false` is a policy/manifest value, not an OS- or network-layer egress control. The worker code path does not initiate external requests, but the container is not yet proven or configured as network-isolated. Do not treat this as an enforced egress deny. Gate 5.4 must implement and test destination-restricted egress, DNS pinning, and sandbox network boundaries before any tool execution is enabled.
+
 ## New persistence model
 
-- `worker_registrations`: worker ID, SHA-256 token digest, allowed internal job types, status, and last-seen timestamp. The token itself is never stored.
+- `worker_registrations`: worker ID, SHA-256 token digest, allowed internal job types, status, and last-seen timestamp. Authorization reads take a row lock so revocation or token rotation is serialized with claims, recovery, and manifest preparation. The token itself is never stored.
 - `jobs.lease_generation`: monotonically increasing fencing generation.
 - `jobs.lease_token`: unguessable per-claim lease token.
 - `execution_manifests`: append-only manifest record bound to the job attempt, assessment, and immutable approved scope snapshot.
@@ -20,16 +22,16 @@ PostgreSQL protects `execution_manifests` with an immutable trigger. The dedicat
 ## Claim and prepare flow
 
 1. Authenticate worker ID and token against the active registration (constant-time hash comparison).
-2. Recover expired leases. A stale worker's lease token is cleared and fencing generation remains incremented; jobs are moved to `RETRY_WAIT` or `FAILED` according to the attempt bound.
+2. Re-authenticate and lock the current worker registration, then recover only expired jobs in its current allowlist. A stale worker's lease token is cleared; the next successful claim advances the fencing generation. Jobs move to `RETRY_WAIT` or `FAILED` according to the attempt bound.
 3. Claim one eligible `QUEUED`/`RETRY_WAIT` internal job under a database row lock (`SKIP LOCKED` on PostgreSQL).
 4. Record the PDP decision for `job.claim`.
 5. Increment attempt and lease generation, assign a random lease token, and set lease expiry.
 6. Re-read job, assessment, scope, and snapshot; verify current status, matching snapshot IDs, and canonical SHA-256 snapshot integrity.
 7. Build canonical JSON manifest and store its SHA-256 digest.
-8. Verify that the worker still owns the unexpired lease and current fencing generation before finalizing.
+8. Verify that the worker still owns the unexpired lease and current fencing generation before finalizing. The worker registration row is locked during each authorization-sensitive transaction so concurrent revocation or token rotation cannot race the operation.
 9. Move the job to `NEEDS_REVIEW`, clear lease credentials, and append `JobEvent`, `OutboxEvent`, and audit record.
 
-A stale worker cannot complete the preparation after its lease expires or is superseded because the finalization step checks the worker ID, lease UUID, lease generation, job state, and lease expiry under row lock.
+A stale worker cannot complete preparation after its lease expires or is superseded because finalization checks the worker ID, lease UUID, lease generation, job state, and lease expiry under row lock. Registration revocation and token rotation are serialized against the same authorization-sensitive operations.
 
 ## New runtime interface
 
@@ -45,14 +47,16 @@ A stale worker cannot complete the preparation after its lease expires or is sup
 - `CYBERFUSION_WORKER_ID`: registered worker identifier.
 - `CYBERFUSION_WORKER_TOKEN`: random worker authentication token (stored hashed in PostgreSQL).
 
+The PowerShell installer validates the worker process exit code and parses its JSON result. It fails unless the worker returns `NEEDS_REVIEW`, a valid manifest hash, a manifest ID, and `execution_enabled=false`; a zero exit code with `NO_WORK` is not accepted as a successful deployment check.
+
 `WORKER_DATABASE_URL` is assembled inside Compose and is not stored with a plaintext password in the source package.
 
-## Verification performed in the source build
+## Verification performed in CI
 
 - Python compilation: PASS.
-- Automated tests: 56 passed.
-- App coverage: at least 80%.
-- SQLite Alembic upgrade through revision `0003_worker_manifests`: PASS.
-- Alembic schema drift check after upgrade: no new operations detected.
-- Worker tests cover token rejection, claim and manifest preparation, hash integrity, duplicate prevention, unsupported-handler quarantine, snapshot mismatch quarantine, and expired-lease recovery.
-- PostgreSQL 17 runtime, real `cf_worker` grants, concurrent `SKIP LOCKED` behavior, Docker worker-container operation, and Windows PowerShell installation remain to be verified on the user's Docker Desktop environment. They are not represented as tested here.
+- Unit suite and SQLite migration lifecycle: 58 passed, 1 PostgreSQL-only test skipped in the SQLite job; total coverage 80.40%.
+- PostgreSQL 17 runtime qualification: PASS, including dedicated cf_worker grants, least-privilege checks, immutable audit/policy triggers, and two-connection SKIP LOCKED contention.
+- PostgreSQL worker integration: PASS. Two independent worker sessions contend for one job; exactly one claims it, then the winner completes manifest preparation through the cf_worker database login. The test verifies the manifest hash, NEEDS_REVIEW state, append-only audit event, and transactional outbox event.
+- PostgreSQL Alembic schema drift check: PASS (No new upgrade operations detected).
+- The SQLite job skips the PostgreSQL-only integration test because it has no PostgreSQL connection URLs; the separate PostgreSQL CI job runs that test explicitly.
+- Docker Compose worker-container startup and Windows PowerShell installation have not been executed on the user's target Docker Desktop environment. They remain deployment-level verification items, not CI claims.

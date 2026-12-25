@@ -14,6 +14,8 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 
 The script adds only missing worker secrets to `.env`, recreates the PostgreSQL container so its environment receives the new worker DB password (the named volume is preserved), creates or updates the non-superuser `cf_worker` login using the bootstrap DB account, builds the services, applies the Alembic migration, configures grants/registration, recreates API, and runs one preparation-only worker pass.
 
+Before reporting success, the installer parses the worker's structured JSON result and requires `NEEDS_REVIEW`, a valid manifest hash, a manifest ID, and `execution_enabled=false`. A worker process that exits successfully with `NO_WORK` is treated as a failed verification.
+
 The script never runs `docker compose down -v` and never issues a database reset.
 
 ## Verify

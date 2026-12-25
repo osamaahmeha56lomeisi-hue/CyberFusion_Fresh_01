@@ -39,11 +39,11 @@ foreach ($key in @('DB_WORKER_PASSWORD', 'CYBERFUSION_WORKER_TOKEN')) {
     if (-not $match.Success) { throw "$key must be a 64-character hexadecimal secret in .env." }
 }
 
-Write-Host '[1/7] Validate Docker Compose configuration...' -ForegroundColor Cyan
+Write-Host '[1/8] Validate Docker Compose configuration...' -ForegroundColor Cyan
 docker compose config --quiet
 if ($LASTEXITCODE -ne 0) { throw 'docker compose config failed.' }
 
-Write-Host '[2/7] Recreate only the PostgreSQL container to load the new worker DB secret. The existing named volume is preserved...' -ForegroundColor Cyan
+Write-Host '[2/8] Recreate only the PostgreSQL container to load the new worker DB secret. The existing named volume is preserved...' -ForegroundColor Cyan
 docker compose up -d --force-recreate db
 if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL container recreation failed. The named volume was not removed.' }
 $dbReady = $false
@@ -54,7 +54,7 @@ for ($i = 0; $i -lt 60; $i++) {
 }
 if (-not $dbReady) { throw 'PostgreSQL did not become ready after container recreation.' }
 
-Write-Host '[3/7] Create/update the dedicated least-privilege cf_worker database role...' -ForegroundColor Cyan
+Write-Host '[3/8] Create/update the dedicated least-privilege cf_worker database role...' -ForegroundColor Cyan
 $sql = @'
 DO $worker_role$
 BEGIN
@@ -69,11 +69,11 @@ GRANT CONNECT ON DATABASE :"db_name" TO cf_worker;
 $sql | docker compose exec -T db sh -lc 'psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --set=worker_password="$DB_WORKER_PASSWORD" --set=db_name="$POSTGRES_DB"'
 if ($LASTEXITCODE -ne 0) { throw 'Could not create the cf_worker database role. No database volume was deleted.' }
 
-Write-Host '[4/7] Build the migration, API, and isolated worker images...' -ForegroundColor Cyan
+Write-Host '[4/8] Build the migration, API, and isolated worker images...' -ForegroundColor Cyan
 docker compose build migrate api worker
 if ($LASTEXITCODE -ne 0) { throw 'Docker image build failed.' }
 
-Write-Host '[5/7] Apply Gate 5.3 migration, runtime grants, worker registry, and PostgreSQL verification...' -ForegroundColor Cyan
+Write-Host '[5/8] Apply Gate 5.3 migration, runtime grants, worker registry, and PostgreSQL verification...' -ForegroundColor Cyan
 docker compose up -d --force-recreate migrate
 if ($LASTEXITCODE -ne 0) { throw 'Migration service failed to start.' }
 $migrateId = [string](docker compose ps -aq migrate | Select-Object -First 1)
@@ -96,7 +96,7 @@ if (-not $migrationFinished -or $migrationExitCode -ne 0) {
     throw 'Migration/worker-role verification did not finish with exit code 0. Review migrate logs above.'
 }
 
-Write-Host '[6/7] Recreate API on the Gate 5.3 source...' -ForegroundColor Cyan
+Write-Host '[6/8] Recreate API on the Gate 5.3 source...' -ForegroundColor Cyan
 docker compose up -d --force-recreate api
 if ($LASTEXITCODE -ne 0) { throw 'API recreation failed.' }
 $ready = $false
@@ -113,11 +113,27 @@ Write-Host '[7/8] Create a fresh approved INTERNAL_NOOP job for the Gate 5.3 wor
 & .\scripts\verify-gate522.ps1
 # Any PowerShell exception from the verifier propagates because ErrorActionPreference is Stop.
 
-Write-Host '[8/8] Run one preparation-only worker pass...' -ForegroundColor Cyan
-docker compose --profile worker run --rm --no-deps worker python -m app.worker.main --once
-if ($LASTEXITCODE -ne 0) { throw 'Gate 5.3 worker run failed. Review worker output above.' }
+Write-Host '[8/8] Run one preparation-only worker pass and verify its structured result...' -ForegroundColor Cyan
+$workerOutput = docker compose --profile worker run --rm --no-deps worker python -m app.worker.main --once
+$workerExitCode = $LASTEXITCODE
+if ($workerExitCode -ne 0) { throw 'Gate 5.3 worker process failed. Review worker output above.' }
+try {
+    $workerResult = ($workerOutput -join "`n") | ConvertFrom-Json -ErrorAction Stop
+}
+catch {
+    throw 'Worker exited without a valid JSON result. Installation is not verified.'
+}
+if ($workerResult.status -ne 'NEEDS_REVIEW' -or
+    -not $workerResult.manifest_hash_valid -or
+    $workerResult.execution_enabled -ne $false -or
+    -not $workerResult.manifest_id) {
+    throw 'Worker did not prepare a valid preparation-only manifest. A zero process exit code alone is not sufficient.'
+}
+Write-Host 'PASS: Worker returned NEEDS_REVIEW with a valid manifest hash.' -ForegroundColor Green
+Write-Host 'PASS: Tool execution remains disabled in the worker result.' -ForegroundColor Green
+Write-Host "Job ID: $($workerResult.job_id)"
+Write-Host "Manifest ID: $($workerResult.manifest_id)"
 
 docker compose ps -a
-Write-Host 'SUCCESS: Gate 5.3.1 permission hotfix installed. The worker can prepare manifests only; no tools or network operations were executed.' -ForegroundColor Green
-Write-Host 'Next verification: .\scripts\verify-gate53.ps1' -ForegroundColor Cyan
-Write-Host 'Do not run docker compose down -v. The existing PostgreSQL volume was preserved.' -ForegroundColor Yellow
+Write-Host 'SUCCESS: Gate 5.3.1 deployment script completed its worker manifest preparation check. No security tools were executed.' -ForegroundColor Green
+Write-Host 'Run the API-side verification: .\scripts\verify-gate53.ps1' -ForegroundColor Cyan

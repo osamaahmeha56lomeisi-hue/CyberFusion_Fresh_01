@@ -23,10 +23,11 @@ The script never runs `docker compose down -v` and never issues a database reset
 The installer runs `verify-gate53.ps1` automatically after the one-shot worker pass. To repeat the API-side check independently:
 
 ```powershell
-.\\scripts\\verify-gate53.ps1 -BaseUrl http://127.0.0.1:18080
+.\scripts\verify-gate53.ps1 -BaseUrl http://127.0.0.1:18080
 ```
 
 The script accepts `-BaseUrl`; use the configured `API_HOST_PORT` if it differs from `18080`. Expected assertions include:
+
 ## Important
 
 `NEEDS_REVIEW` means the manifest is prepared and held. It does not mean that a security scan has run or that the assessment is complete. Gate 5.4 must implement and validate the tool sandbox and network-egress restrictions before any connector can execute.

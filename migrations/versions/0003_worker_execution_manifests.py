@@ -5,7 +5,6 @@ Revises: 0002_policy_decisions
 Create Date: 2026-12-11
 """
 import sqlalchemy as sa
-
 from alembic import op
 
 revision = "0003_worker_manifests"

@@ -90,7 +90,10 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     if op.get_bind().dialect.name == "postgresql":
-        op.execute("DROP TRIGGER IF EXISTS protect_execution_manifests_mutation ON execution_manifests")
+        op.execute(
+            "DROP TRIGGER IF EXISTS protect_execution_manifests_mutation "
+            "ON execution_manifests"
+        )
     op.drop_index("ix_execution_manifests_assessment_created", table_name="execution_manifests")
     op.drop_table("execution_manifests")
     op.drop_table("worker_registrations")

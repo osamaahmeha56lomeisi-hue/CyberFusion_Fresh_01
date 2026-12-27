@@ -165,5 +165,27 @@ Write-Host "Manifest ID: $($workerResult.manifest_id)"
 Write-Host 'Verify the persisted manifest through the API...' -ForegroundColor Cyan
 & .\scripts\verify-gate53.ps1 -BaseUrl $baseUrl
 
+Write-Host 'Start the long-running preparation-only worker service...' -ForegroundColor Cyan
+docker compose --profile worker up -d worker
+if ($LASTEXITCODE -ne 0) { throw 'Long-running worker service failed to start.' }
+
+$workerReady = $false
+for ($i = 0; $i -lt 15; $i++) {
+    $runningWorkers = @(docker compose --profile worker ps --status running --services worker)
+    if ($runningWorkers -contains 'worker') {
+        $workerLogs = docker compose --profile worker logs --no-color --tail=50 worker
+        if (($workerLogs -join "`n") -match 'Worker supervisor started; preparation-only mode') {
+            $workerReady = $true
+            break
+        }
+    }
+    Start-Sleep -Seconds 2
+}
+if (-not $workerReady) {
+    docker compose --profile worker logs --no-color --tail=120 worker
+    throw 'The long-running worker container did not remain healthy in preparation-only mode.'
+}
+
 docker compose ps -a
-Write-Host 'SUCCESS: Gate 5.3 deployment and API manifest verification completed. No security tools were executed.' -ForegroundColor Green
+Write-Host 'PASS: Long-running worker container is active.' -ForegroundColor Green
+Write-Host 'SUCCESS: Gate 5.3 deployment, worker, and API manifest verification completed. No security tools were executed.' -ForegroundColor Green

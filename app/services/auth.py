@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
@@ -49,7 +49,7 @@ def authenticate_and_create_session(
     if password_hash_needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     raw_session_token = new_session_token()
     raw_csrf_token = new_csrf_token()
     session_row = UserSession(
@@ -67,7 +67,7 @@ def authenticate_and_create_session(
 
 
 def revoke_session(db: Session, session_row: UserSession) -> None:
-    session_row.revoked_at = datetime.now(timezone.utc)
+    session_row.revoked_at = datetime.now(UTC)
     db.add(session_row)
 
 
@@ -80,7 +80,7 @@ def _login_bucket_key(bucket_type: str, subject: str) -> str:
 
 
 def login_retry_after_seconds(db: Session, *, client_ip: str, username: str) -> int | None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     pair_key = _login_bucket_key("PAIR", f"{client_ip}|{username}")
     ip_key = _login_bucket_key("IP", client_ip)
     rows = db.scalars(
@@ -91,14 +91,14 @@ def login_retry_after_seconds(db: Session, *, client_ip: str, username: str) -> 
         if row.blocked_until is not None:
             blocked_until = row.blocked_until
             if blocked_until.tzinfo is None:
-                blocked_until = blocked_until.replace(tzinfo=timezone.utc)
+                blocked_until = blocked_until.replace(tzinfo=UTC)
             if blocked_until > now:
                 retry_values.append(max(1, int((blocked_until - now).total_seconds())))
     return max(retry_values) if retry_values else None
 
 
 def record_failed_login(db: Session, *, client_ip: str, username: str) -> None:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     buckets = [
         ("PAIR", f"{client_ip}|{username}", 5),
         ("IP", client_ip, 20),
@@ -118,7 +118,7 @@ def record_failed_login(db: Session, *, client_ip: str, username: str) -> None:
             db.flush()
         window_start = row.window_started_at
         if window_start.tzinfo is None:
-            window_start = window_start.replace(tzinfo=timezone.utc)
+            window_start = window_start.replace(tzinfo=UTC)
         if (now - window_start).total_seconds() > 900:
             row.failed_attempts = 0
             row.window_started_at = now
@@ -136,5 +136,5 @@ def reset_pair_login_bucket(db: Session, *, client_ip: str, username: str) -> No
     if row is not None:
         row.failed_attempts = 0
         row.blocked_until = None
-        row.window_started_at = datetime.now(timezone.utc)
+        row.window_started_at = datetime.now(UTC)
         db.add(row)

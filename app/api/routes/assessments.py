@@ -60,7 +60,11 @@ def _context(
         assessment_owner_id=str(assessment.created_by) if assessment else None,
         assessment_status=assessment.status if assessment else None,
         assessment_scope_id=str(assessment.scope_id) if assessment else None,
-        assessment_snapshot_id=str(assessment.scope_snapshot_id) if assessment and assessment.scope_snapshot_id else None,
+        assessment_snapshot_id=(
+            str(assessment.scope_snapshot_id)
+            if assessment and assessment.scope_snapshot_id
+            else None
+        ),
         request_id=getattr(request.state, "request_id", None),
     )
 
@@ -249,7 +253,10 @@ def enqueue_assessment_route(
         if existing.assessment_id != assessment.id or existing.job_type != "INTERNAL_NOOP":
             raise HTTPException(status_code=409,
                 detail="Idempotency key is already used by another operation")
-        if assessment.created_by != principal.user.id and "job:enqueue:any" not in principal.permissions:
+        if (
+            assessment.created_by != principal.user.id
+            and "job:enqueue:any" not in principal.permissions
+        ):
             raise HTTPException(status_code=404, detail="Assessment not found")
         record_audit_event(db, action="ASSESSMENT_JOB_ENQUEUE_REPLAYED", result="SUCCESS",
             actor_type="USER", actor_user_id=principal.user.id,
@@ -374,7 +381,11 @@ def list_assessment_jobs(
 ) -> list[JobRead]:
     assessment = _load_assessment(db, assessment_id)
     _decide(db, _context("assessment.read", principal, request, assessment))
-    jobs = db.scalars(select(Job).where(Job.assessment_id == assessment.id).order_by(Job.created_at.asc())).all()
+    jobs = db.scalars(
+        select(Job)
+        .where(Job.assessment_id == assessment.id)
+        .order_by(Job.created_at.asc())
+    ).all()
     db.commit()
     return [JobRead.model_validate(job) for job in jobs]
 

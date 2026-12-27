@@ -58,7 +58,7 @@ Write-Host 'PASS: Job moved to NEEDS_REVIEW after manifest preparation.' -Foregr
 Write-Host 'PASS: Manifest hash verified by the API.' -ForegroundColor Green
 Write-Host 'PASS: Manifest is bound to the approved scope snapshot.' -ForegroundColor Green
 Write-Host 'PASS: Tool execution remains disabled.' -ForegroundColor Green
-Write-Host 'PASS: External network access remains disabled.' -ForegroundColor Green
+Write-Host 'PASS: Manifest records external network access as disabled; OS/network egress enforcement is deferred to Gate 5.4.' -ForegroundColor Green
 Write-Host "Assessment ID: $($found.Assessment.id)"
 Write-Host "Job ID: $($found.Job.id)"
 Write-Host "Manifest ID: $($m.id)"

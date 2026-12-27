@@ -180,7 +180,8 @@ def command_register_worker() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="cyberfusion")
-    parser.add_argument("command", choices=["seed-rbac", "create-admin", "grant-runtime-permissions", "ensure-worker-role-grants", "register-worker"])
+    parser.add_argument("command", choices=["seed-rbac", "create-admin",
+        "grant-runtime-permissions", "ensure-worker-role-grants", "register-worker"])
     args = parser.parse_args()
     if args.command == "seed-rbac":
         command_seed_rbac()

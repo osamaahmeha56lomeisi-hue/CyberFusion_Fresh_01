@@ -226,14 +226,14 @@ jobs:
           }
 
           $installer = Get-Content -LiteralPath "scripts/Install-Gate53.ps1" -Raw
-          if ($installer -notmatch "API_HOST_PORT" -or
-              $installer -notmatch "verify-gate522\.ps1 -BaseUrl \$baseUrl" -or
-              $installer -notmatch "verify-gate53\.ps1 -BaseUrl \$baseUrl") {
+          if (-not $installer.Contains("API_HOST_PORT") -or
+              -not $installer.Contains('verify-gate522.ps1 -BaseUrl $baseUrl') -or
+              -not $installer.Contains('verify-gate53.ps1 -BaseUrl $baseUrl')) {
             throw "Gate 5.3 installer is not wired to the configured API port and both lifecycle verifiers."
           }
 
           $verification = Get-Content -LiteralPath "scripts/verify-gate53.ps1" -Raw
-          if ($verification -notmatch "\[string\]\$BaseUrl") {
+          if (-not $verification.Contains('[string]$BaseUrl')) {
             throw "Gate 5.3 API verifier must expose a configurable BaseUrl parameter."
           }
           Write-Host "PASS: Windows installer API-port and verification wiring."

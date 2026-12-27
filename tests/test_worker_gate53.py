@@ -33,7 +33,8 @@ def _canonical(value: dict) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
-def _create_queued_job(session_factory, *, corrupt_snapshot: bool = False, handler: str = "internal.noop") -> tuple[str, str]:
+def _create_queued_job(session_factory, *, corrupt_snapshot: bool = False,
+    handler: str = "internal.noop") -> tuple[str, str]:
     scope_id = uuid4()
     snapshot_id = uuid4()
     assessment_id = uuid4()
@@ -175,7 +176,8 @@ def test_worker_claims_and_prepares_immutable_non_executable_manifest(session_fa
         assert db.scalar(select(AuditEvent).where(AuditEvent.action == "JOB_MANIFEST_PREPARED")) is not None
         assert db.scalar(select(JobEvent).where(JobEvent.new_status == "NEEDS_REVIEW")) is not None
 
-    # A second pass cannot claim the already quarantined/prepared job or create a duplicate manifest.
+    # A second pass cannot claim the already quarantined/prepared job or create a duplicate
+    # manifest.
     assert run_once(session_factory, worker_id=WORKER_ID, worker_token=WORKER_TOKEN) is None
     with session_factory() as db:
         assert len(db.scalars(select(ExecutionManifest)).all()) == 1
@@ -265,7 +267,8 @@ def test_supervisor_recovers_expired_fenced_lease(session_factory):
         assert event is not None
 
 
-def test_worker_does_not_persist_manifest_if_lease_expires_before_finalization(session_factory, monkeypatch):
+def test_worker_does_not_persist_manifest_if_lease_expires_before_finalization(session_factory,
+    monkeypatch):
     """The final fencing check must reject a lease that expires during preparation."""
     from datetime import timedelta
     from uuid import UUID

@@ -12,7 +12,7 @@ from app.api.deps import Principal, require_any_permissions, require_csrf, requi
 from app.db.session import get_db
 from app.models import (
     Assessment, ExecutionManifest, Job, JobEvent, OutboxEvent,
-    Scope, ScopeSnapshot, utcnow,
+    ScopeSnapshot, utcnow,
 )
 from app.schemas.assessments import (
     AssessmentApprovalResponse, AssessmentCreate, AssessmentEnqueueResponse,
@@ -296,11 +296,11 @@ def enqueue_assessment_route(
         metadata={"job_id": str(job.id), "job_type": job.job_type, "execution_enabled": False})
     try:
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
         existing = db.scalar(select(Job).where(Job.idempotency_key == payload.idempotency_key))
         if existing is None or existing.assessment_id != assessment.id:
-            raise HTTPException(status_code=409, detail="Idempotency conflict")
+            raise HTTPException(status_code=409, detail="Idempotency conflict") from exc
         return AssessmentEnqueueResponse(assessment_id=assessment.id,
             assessment_status="QUEUED", job=JobRead.model_validate(existing), idempotent_replay=True)
     db.refresh(job)

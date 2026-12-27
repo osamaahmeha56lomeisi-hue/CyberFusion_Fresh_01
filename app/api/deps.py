@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hmac
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
@@ -31,7 +31,7 @@ def get_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required"
         )
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     session_row = db.scalar(
         select(UserSession)
         .options(joinedload(UserSession.user).joinedload(User.role).selectinload(Role.permissions))

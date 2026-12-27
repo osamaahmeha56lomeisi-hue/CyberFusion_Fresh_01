@@ -150,7 +150,8 @@ def main() -> None:
                     {
                         "id": probe_job_id,
                         "key": probe_key,
-                        "payload": json.dumps({"handler": "internal.noop", "execution_enabled": False}),
+                        "payload": json.dumps({"handler": "internal.noop",
+                            "execution_enabled": False}),
                         "now": datetime.now(UTC),
                     },
                 )
@@ -158,7 +159,8 @@ def main() -> None:
                     text("SELECT id FROM jobs WHERE id = :id FOR UPDATE SKIP LOCKED"),
                     {"id": probe_job_id},
                 ).scalar_one_or_none()
-                _check(locked == probe_job_id, "First PostgreSQL claimant did not lock its probe job")
+                _check(locked == probe_job_id,
+                    "First PostgreSQL claimant did not lock its probe job")
                 tx_b = claimant_b.begin()
                 skipped = claimant_b.execute(
                     text("SELECT id FROM jobs WHERE id = :id FOR UPDATE SKIP LOCKED"),
@@ -326,12 +328,14 @@ def main() -> None:
             results["runtime_role_least_privilege"] = "PASS"
 
         worker_url = settings.worker_database_url
-        _check(bool(worker_url), "WORKER_DATABASE_URL is required for Gate 5.3 PostgreSQL verification")
+        _check(bool(worker_url),
+            "WORKER_DATABASE_URL is required for Gate 5.3 PostgreSQL verification")
         worker_engine = create_engine(worker_url, pool_pre_ping=True)
         try:
             with worker_engine.connect() as connection:
                 worker_user = connection.scalar(text("SELECT current_user"))
-                _check(worker_user == "cf_worker", f"Worker must connect as cf_worker, got {worker_user}")
+                _check(worker_user == "cf_worker",
+                    f"Worker must connect as cf_worker, got {worker_user}")
                 worker_role = connection.execute(
                     text("SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = current_user")
                 ).mappings().one()

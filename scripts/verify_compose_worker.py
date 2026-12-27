@@ -278,7 +278,7 @@ def main() -> None:
         print("PASS: Worker container connected using the least-privilege cf_worker role.")
         print("PASS: Real API-approved INTERNAL_NOOP job reached NEEDS_REVIEW.")
         print("PASS: Execution manifest hash, audit, and outbox records verified.")
-        print("PASS: Tool execution and external network access remained disabled.")
+        print("PASS: Manifest disables tool execution and records network access as disabled.")
         print(f"Assessment ID: {assessment['id']}")
         print(f"Job ID: {job_id}")
         print(f"Manifest ID: {manifest['id']}")

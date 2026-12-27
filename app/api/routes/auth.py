@@ -7,7 +7,13 @@ from app.api.deps import Principal, get_principal, require_csrf
 from app.core.config import Settings
 from app.db.session import get_db
 from app.models import User
-from app.schemas.auth import CurrentUserResponse, LoginRequest, LoginResponse, MessageResponse, UserPublic
+from app.schemas.auth import (
+    CurrentUserResponse,
+    LoginRequest,
+    LoginResponse,
+    MessageResponse,
+    UserPublic,
+)
 from app.services.audit import record_audit_event
 from app.services.auth import (
     authenticate_and_create_session,

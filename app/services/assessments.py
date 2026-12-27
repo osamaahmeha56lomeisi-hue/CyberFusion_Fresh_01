@@ -6,7 +6,7 @@ import json
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload, Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.models import Assessment, AssessmentConfig, Scope, ScopeSnapshot
 from app.security.policy import POLICY_VERSION

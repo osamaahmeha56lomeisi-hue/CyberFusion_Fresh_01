@@ -4,8 +4,9 @@ Revision ID: 0003_worker_manifests
 Revises: 0002_policy_decisions
 Create Date: 2026-12-11
 """
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 revision = "0003_worker_manifests"
 down_revision = "0002_policy_decisions"

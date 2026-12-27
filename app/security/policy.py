@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Mapping
@@ -336,7 +336,7 @@ class PolicyDecisionPoint:
             self._configuration_valid = False
 
     def evaluate(self, context: PolicyContext) -> PolicyDecision:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         try:
             if not self._configuration_valid or self._rules is None:
                 return self._deny(context, PolicyReasonCode.POLICY_CONFIGURATION_ERROR, now)
@@ -433,7 +433,7 @@ class PolicyDecisionPoint:
                         return self._deny(
                             context, PolicyReasonCode.POLICY_CONFIGURATION_ERROR, now
                         )
-                    if context.job_lease_expires_at.astimezone(timezone.utc) > now:
+                    if context.job_lease_expires_at.astimezone(UTC) > now:
                         return self._deny(context, PolicyReasonCode.JOB_LEASE_NOT_OWNED, now)
             if context.action == "job.execute.internal":
                 if not context.job_id or not context.worker_registry_verified:
@@ -445,7 +445,7 @@ class PolicyDecisionPoint:
                 lease_expiry = context.job_lease_expires_at
                 if lease_expiry.tzinfo is None:
                     return self._deny(context, PolicyReasonCode.POLICY_CONFIGURATION_ERROR, now)
-                if lease_expiry.astimezone(timezone.utc) <= now:
+                if lease_expiry.astimezone(UTC) <= now:
                     return self._deny(context, PolicyReasonCode.JOB_LEASE_NOT_OWNED, now)
                 if (
                     context.job_fencing_token is None

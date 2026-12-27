@@ -16,18 +16,32 @@ from app.api.deps import (
 )
 from app.db.session import get_db
 from app.models import (
-    Assessment, ExecutionManifest, Job, JobEvent, OutboxEvent,
-    ScopeSnapshot, utcnow,
+    Assessment,
+    ExecutionManifest,
+    Job,
+    JobEvent,
+    OutboxEvent,
+    ScopeSnapshot,
+    utcnow,
 )
 from app.schemas.assessments import (
-    AssessmentApprovalResponse, AssessmentCreate, AssessmentEnqueueResponse,
-    AssessmentRead, AssessmentValidationResponse, ExecutionManifestRead, JobEnqueueRequest, JobRead,
+    AssessmentApprovalResponse,
+    AssessmentCreate,
+    AssessmentEnqueueResponse,
+    AssessmentRead,
+    AssessmentValidationResponse,
+    ExecutionManifestRead,
+    JobEnqueueRequest,
+    JobRead,
 )
 from app.security.policy import DecisionEffect, PolicyContext
 from app.services.audit import record_audit_event
 from app.services.assessments import (
-    create_assessment, get_latest_snapshot,
-    load_scope_with_targets, validate_assessment_record, verify_snapshot,
+    create_assessment,
+    get_latest_snapshot,
+    load_scope_with_targets,
+    validate_assessment_record,
+    verify_snapshot,
 )
 from app.services.policy import evaluate_and_record_policy
 from app.worker.supervisor import verify_manifest_hash

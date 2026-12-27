@@ -163,7 +163,7 @@ Write-Host "Job ID: $($workerResult.job_id)"
 Write-Host "Manifest ID: $($workerResult.manifest_id)"
 
 Write-Host 'Verify the persisted manifest through the API...' -ForegroundColor Cyan
-& .\scripts\verify-gate53.ps1 -BaseUrl $baseUrl
+& .\scripts\verify-gate53.ps1 -BaseUrl $baseUrl -JobId $workerResult.job_id -ManifestId $workerResult.manifest_id
 
 Write-Host 'Start the long-running preparation-only worker service...' -ForegroundColor Cyan
 docker compose --profile worker up -d worker

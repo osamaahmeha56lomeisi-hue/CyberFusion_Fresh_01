@@ -40,7 +40,10 @@ ROLE_PERMISSIONS: dict[str, set[str]] = {
 
 ROLE_DESCRIPTIONS = {
     "ADMIN": "System administrator; still subject to target Scope and execution Policy.",
-    "ANALYST": "Creates and reviews owned scopes and assessments; cannot approve assessments or execute tools.",
+    "ANALYST": (
+        "Creates and reviews owned scopes and assessments; "
+        "cannot approve assessments or execute tools."
+    ),
     "AUDITOR": "Read-only access to scopes, assessments, and audit information.",
 }
 

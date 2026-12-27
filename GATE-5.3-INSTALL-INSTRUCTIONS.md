@@ -28,6 +28,15 @@ The installer runs `verify-gate53.ps1` automatically after the one-shot worker p
 
 The script accepts `-BaseUrl`; use the configured `API_HOST_PORT` if it differs from `18080`. Expected assertions include:
 
+- the exact job created by the installer is an authorized `INTERNAL_NOOP` job in `NEEDS_REVIEW`;
+- the exact manifest ID returned by the worker is found through the API;
+- the server verifies the manifest SHA-256 hash;
+- the manifest references the approved scope snapshot and its SHA-256 hash;
+- `tool_execution_enabled=false`;
+- the manifest records `external_network_access=false`. This is a manifest/policy value, not OS- or network-layer egress isolation; Gate 5.4 must enforce that boundary.
+
+The Gate 5.2.2 stage prompts for the configured owner and independent approver credentials. Enter them locally in PowerShell; do not send passwords or tokens in chat.
+
 ## Important
 
 `NEEDS_REVIEW` means the manifest is prepared and held. It does not mean that a security scan has run or that the assessment is complete. Gate 5.4 must implement and validate the tool sandbox and network-egress restrictions before any connector can execute.

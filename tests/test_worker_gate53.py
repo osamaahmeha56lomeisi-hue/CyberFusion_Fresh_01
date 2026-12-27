@@ -159,7 +159,11 @@ def test_worker_claims_and_prepares_immutable_non_executable_manifest(session_fa
     with session_factory() as db:
         job = db.get(Job, UUID(job_id))
         assessment = db.get(Assessment, UUID(assessment_id))
-        manifest = db.scalar(select(ExecutionManifest).where(ExecutionManifest.job_id == UUID(job_id)))
+        manifest = db.scalar(
+            select(ExecutionManifest).where(
+                ExecutionManifest.job_id == UUID(job_id)
+            )
+        )
         assert job is not None and job.status == "NEEDS_REVIEW"
         assert job.locked_by is None and job.lease_token is None
         assert job.lease_generation == 1 and job.attempt == 1
@@ -172,8 +176,18 @@ def test_worker_claims_and_prepares_immutable_non_executable_manifest(session_fa
         assert execution["external_network_access"] is False
         assert execution["allowed_tools"] == []
         assert execution["allowed_destinations"] == []
-        assert db.scalar(select(PolicyDecision).where(PolicyDecision.action == "job.claim")) is not None
-        assert db.scalar(select(AuditEvent).where(AuditEvent.action == "JOB_MANIFEST_PREPARED")) is not None
+        assert (
+            db.scalar(select(PolicyDecision).where(PolicyDecision.action == "job.claim"))
+            is not None
+        )
+        assert (
+            db.scalar(
+                select(AuditEvent).where(
+                    AuditEvent.action == "JOB_MANIFEST_PREPARED"
+                )
+            )
+            is not None
+        )
         assert db.scalar(select(JobEvent).where(JobEvent.new_status == "NEEDS_REVIEW")) is not None
 
     # A second pass cannot claim the already quarantined/prepared job or create a duplicate
@@ -303,7 +317,14 @@ def test_worker_does_not_persist_manifest_if_lease_expires_before_finalization(s
         assert job.lease_token is not None
         assert db.scalar(select(ExecutionManifest)) is None
         assert db.scalar(select(OutboxEvent)) is None
-        assert db.scalar(select(AuditEvent).where(AuditEvent.action == "JOB_MANIFEST_PREPARED")) is None
+        assert (
+            db.scalar(
+                select(AuditEvent).where(
+                    AuditEvent.action == "JOB_MANIFEST_PREPARED"
+                )
+            )
+            is None
+        )
 
 
 def test_postgres_two_worker_sessions_claim_one_job():

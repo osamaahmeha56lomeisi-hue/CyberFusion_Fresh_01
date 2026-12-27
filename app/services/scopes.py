@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -86,7 +86,7 @@ def create_scope(
 
 def validate_scope(scope: Scope) -> list[dict[str, str]]:
     errors: list[dict[str, str]] = []
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if scope.status == "REVOKED":
         errors.append({"code": "SCOPE_REVOKED", "message": "Scope has been revoked"})
     if scope.valid_from and _as_utc(scope.valid_from) > now:
@@ -146,7 +146,7 @@ def activate_scope(db: Session, scope: Scope, *, approved_by: UUID) -> ScopeSnap
     }
     serialized = json.dumps(snapshot_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     snapshot = ScopeSnapshot(
         scope_id=scope.id,
@@ -184,7 +184,7 @@ def revoke_scope(scope: Scope) -> None:
 
 
 def check_target_membership(scope: Scope, requested_value: str) -> tuple[bool, list[str]]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if scope.status != "ACTIVE":
         return False, ["SCOPE_NOT_ACTIVE"]
     if scope.valid_from and _as_utc(scope.valid_from) > now:
@@ -209,5 +209,5 @@ def check_target_membership(scope: Scope, requested_value: str) -> tuple[bool, l
 
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)

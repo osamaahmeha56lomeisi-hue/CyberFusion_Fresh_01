@@ -143,7 +143,8 @@ def main() -> None:
                     text(
                         "INSERT INTO jobs "
                         "(id, assessment_id, job_type, status, priority, idempotency_key, payload, "
-                        "attempt, max_attempts, available_at, created_at, updated_at, lease_generation) "
+                        "attempt, max_attempts, available_at, created_at, updated_at, "
+                        "lease_generation) "
                         "VALUES (:id, NULL, 'INTERNAL_NOOP', 'QUEUED', 1, :key, "
                         "CAST(:payload AS JSON), 0, 1, :now, :now, :now, 0)"
                     ),
@@ -438,7 +439,15 @@ def main() -> None:
                     ),
                     "Worker must not change its authentication token hash",
                 )
-                _check(not connection.scalar(text("SELECT has_column_privilege(current_user, 'public.worker_registrations', 'status', 'UPDATE')")), "Worker must not activate or revoke worker registrations")
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.worker_registrations', 'status', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must not activate or revoke worker registrations",
+                )
                 results["worker_role"] = worker_user
                 results["worker_role_least_privilege"] = "PASS"
         finally:

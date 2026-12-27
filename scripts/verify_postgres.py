@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import create_engine, text
@@ -151,7 +151,7 @@ def main() -> None:
                         "id": probe_job_id,
                         "key": probe_key,
                         "payload": json.dumps({"handler": "internal.noop", "execution_enabled": False}),
-                        "now": datetime.now(timezone.utc),
+                        "now": datetime.now(UTC),
                     },
                 )
                 locked = claimant_a.execute(
@@ -187,7 +187,7 @@ def main() -> None:
                     "id": probe_id,
                     "action": action,
                     "metadata": json.dumps({"probe": True}),
-                    "created_at": datetime.now(timezone.utc),
+                    "created_at": datetime.now(UTC),
                 },
             )
             savepoint = connection.begin_nested()
@@ -229,7 +229,7 @@ def main() -> None:
                     "id": decision_id,
                     "policy_hash": "0" * 64,
                     "metadata": json.dumps({"probe": True}),
-                    "evaluated_at": datetime.now(timezone.utc),
+                    "evaluated_at": datetime.now(UTC),
                 },
             )
             savepoint = connection.begin_nested()

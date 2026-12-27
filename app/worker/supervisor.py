@@ -270,7 +270,8 @@ def _prepare_manifest(
         if job.job_type not in allowed_job_types:
             return _quarantine_invalid_job(
                 db, job, worker_id=worker_id, generation=generation,
-                code="WORKER_JOB_TYPE_NOT_ALLOWED", message="The worker registration no longer allows this job type.",
+                code="WORKER_JOB_TYPE_NOT_ALLOWED",
+                    message="The worker registration no longer allows this job type.",
             )
         if (
             job.status != "RUNNING"
@@ -300,13 +301,15 @@ def _prepare_manifest(
                 actor_type="SERVICE", resource_type="JOB", resource_id=job.id,
                 metadata={"worker_id": worker_id, "job_type": job.job_type})
             db.commit()
-            return {"status": "NEEDS_REVIEW", "job_id": str(job.id), "reason": "UNSUPPORTED_JOB_HANDLER"}
+            return {"status": "NEEDS_REVIEW", "job_id": str(job.id),
+                "reason": "UNSUPPORTED_JOB_HANDLER"}
 
         assessment = db.scalar(select(Assessment).where(Assessment.id == job.assessment_id))
         if assessment is None or assessment.status != "QUEUED" or assessment.scope_snapshot_id is None:
             return _quarantine_invalid_job(
                 db, job, worker_id=worker_id, generation=generation,
-                code="ASSESSMENT_STATE_INVALID", message="Assessment must remain QUEUED with a snapshot.",
+                code="ASSESSMENT_STATE_INVALID",
+                    message="Assessment must remain QUEUED with a snapshot.",
             )
 
         scope = db.scalar(select(Scope).where(Scope.id == assessment.scope_id))
@@ -431,7 +434,8 @@ def _prepare_manifest(
             event_type="JOB_MANIFEST_PREPARED",
             aggregate_type="JOB",
             aggregate_id=job.id,
-            payload={"job_id": str(job.id), "manifest_id": str(manifest.id), "manifest_hash": manifest_hash},
+            payload={"job_id": str(job.id), "manifest_id": str(manifest.id),
+                "manifest_hash": manifest_hash},
             status="PENDING",
         ))
         registration.last_seen_at = now
@@ -482,7 +486,8 @@ def _quarantine_invalid_job(
     db.add(JobEvent(
         job_id=job.id, previous_status="RUNNING", new_status="NEEDS_REVIEW",
         actor_type="SERVICE", actor_id=worker_id, message=message,
-        metadata_json={"reason_code": code, "details": details or [], "lease_generation": generation},
+        metadata_json={"reason_code": code, "details": details or [],
+            "lease_generation": generation},
     ))
     record_audit_event(
         db, action="JOB_MANIFEST_REJECTED", result="DENIED", actor_type="SERVICE",
@@ -490,7 +495,8 @@ def _quarantine_invalid_job(
         metadata={"worker_id": worker_id, "reason_code": code, "details": details or []},
     )
     db.commit()
-    return {"status": "NEEDS_REVIEW", "job_id": str(job.id), "reason": code, "manifest_created": False}
+    return {"status": "NEEDS_REVIEW", "job_id": str(job.id), "reason": code,
+        "manifest_created": False}
 
 
 def run_once(

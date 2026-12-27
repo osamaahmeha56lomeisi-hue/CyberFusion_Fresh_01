@@ -29,7 +29,7 @@ def get_session_factory(settings: Settings | None = None) -> sessionmaker[Sessio
     )
 
 
-def get_db() -> Generator[Session, None, None]:
+def get_db() -> Generator[Session]:
     factory = get_session_factory()
     with factory() as session:
         yield session

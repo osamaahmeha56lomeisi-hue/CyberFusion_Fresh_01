@@ -42,7 +42,10 @@ def main() -> None:
             print(json.dumps(result or {"status": "NO_WORK"}, ensure_ascii=False, sort_keys=True))
             return
 
-        logging.info("Worker supervisor started; preparation-only mode; tools and network execution disabled")
+        logging.info(
+            "Worker supervisor started; preparation-only mode; "
+            "tools and network execution disabled"
+        )
         while True:
             result = run_once(
                 factory,

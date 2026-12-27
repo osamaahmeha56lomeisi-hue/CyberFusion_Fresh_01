@@ -12,7 +12,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force
 .\scripts\Install-Gate53.ps1
 ```
 
-The script adds only missing worker secrets to `.env`, recreates the PostgreSQL container so its environment receives the new worker DB password (the named volume is preserved), creates or updates the non-superuser `cf_worker` login using the bootstrap DB account, builds the services, applies the Alembic migration, configures grants/registration, recreates API, and runs one preparation-only worker pass.
+The script adds only missing worker secrets to `.env`, reads the configured `API_HOST_PORT`, recreates only the PostgreSQL container so its environment receives the worker DB password (the named volume is preserved), creates or updates the non-superuser `cf_worker` login using the bootstrap DB account, builds the services, applies the Alembic migration, configures grants/registration, and waits for API readiness. It then runs the interactive Gate 5.2.2 approval flow, starts one preparation-only worker pass, validates the structured worker result, verifies the persisted manifest through the API, and starts the long-running `worker` Compose service. It confirms that the worker container remains running and emitted its preparation-only startup banner.
 
 Before reporting success, the installer parses the worker's structured JSON result and requires `NEEDS_REVIEW`, a valid manifest hash, a manifest ID, and `execution_enabled=false`. A worker process that exits successfully with `NO_WORK` is treated as a failed verification.
 

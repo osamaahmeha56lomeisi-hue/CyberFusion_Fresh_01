@@ -3,13 +3,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Assessment, AssessmentConfig, Scope, ScopeSnapshot, utcnow
+from app.models import Assessment, AssessmentConfig, Scope, ScopeSnapshot
 from app.security.policy import POLICY_VERSION
 from app.services.scopes import validate_scope
 

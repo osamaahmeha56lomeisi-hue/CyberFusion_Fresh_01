@@ -189,7 +189,11 @@ def upgrade() -> None:
     sa.Column('approved_by', sa.Uuid(), nullable=True),
     sa.Column('started_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('finished_at', sa.DateTime(timezone=True), nullable=True),
-    sa.CheckConstraint("status IN ('DRAFT','VALIDATED','APPROVED','QUEUED','RUNNING','ANALYZING','REVIEW','COMPLETED','PARTIAL','FAILED','CANCELLED')", name=op.f('ck_assessments_assessment_status')),
+    sa.CheckConstraint(
+        "status IN ('DRAFT','VALIDATED','APPROVED','QUEUED','RUNNING',"
+        "'ANALYZING','REVIEW','COMPLETED','PARTIAL','FAILED','CANCELLED')",
+        name=op.f('ck_assessments_assessment_status'),
+    ),
     sa.CheckConstraint('version >= 1', name=op.f('ck_assessments_assessment_version_positive')),
     sa.ForeignKeyConstraint(['approved_by'], ['users.id'],
         name=op.f('fk_assessments_approved_by_users')),
@@ -246,7 +250,11 @@ def upgrade() -> None:
     sa.Column('last_error_message', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint("status IN ('PENDING','QUEUED','RUNNING','RETRY_WAIT','SUCCEEDED','FAILED','CANCEL_REQUESTED','CANCELLED','EXPIRED','NEEDS_REVIEW')", name=op.f('ck_jobs_job_status')),
+    sa.CheckConstraint(
+        "status IN ('PENDING','QUEUED','RUNNING','RETRY_WAIT','SUCCEEDED',"
+        "'FAILED','CANCEL_REQUESTED','CANCELLED','EXPIRED','NEEDS_REVIEW')",
+        name=op.f('ck_jobs_job_status'),
+    ),
     sa.CheckConstraint('attempt >= 0 AND max_attempts >= 1',
         name=op.f('ck_jobs_job_attempt_bounds')),
     sa.ForeignKeyConstraint(['assessment_id'], ['assessments.id'],

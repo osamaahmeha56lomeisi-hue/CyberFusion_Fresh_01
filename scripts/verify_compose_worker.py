@@ -6,7 +6,7 @@ import time
 from uuid import UUID, uuid4
 
 import httpx
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.core.crypto import hash_password
@@ -64,7 +64,7 @@ def main() -> None:
     analyst_name = f"ci_analyst_{suffix}"
     admin_name = f"ci_admin_{suffix}"
     password = uuid4().hex + uuid4().hex
-    engine = __import__("sqlalchemy").create_engine(migration_url, pool_pre_ping=True)
+    engine = create_engine(migration_url, pool_pre_ping=True)
 
     try:
         with Session(engine) as db:
@@ -154,6 +154,8 @@ def main() -> None:
 
             _run_compose("--profile", "worker", "up", "-d", "worker")
             worker_user = _run_compose(
+                "--profile",
+                "worker",
                 "exec",
                 "-T",
                 "worker",
@@ -163,7 +165,7 @@ def main() -> None:
                     "from sqlalchemy import create_engine, text; "
                     "from app.core.config import get_settings; "
                     "engine=create_engine(get_settings().worker_database_url); "
-                    "print(engine.connect().scalar(text('SELECT current_user'))); "
+                    "connection=engine.connect(); print(connection.scalar(text('SELECT current_user'))); connection.close(); "
                     "engine.dispose()"
                 ),
             )
@@ -190,7 +192,7 @@ def main() -> None:
                     break
                 time.sleep(2)
             else:
-                logs = _run_compose("logs", "--no-color", "--tail=150", "worker")
+                logs = _run_compose("--profile", "worker", "logs", "--no-color", "--tail=150", "worker")
                 raise RuntimeError(
                     "Worker container did not prepare a manifest within 90 seconds. "
                     f"Worker logs:\\n{logs}"
@@ -209,18 +211,22 @@ def main() -> None:
                 )
 
             running_services = _run_compose(
+                "--profile",
+                "worker",
                 "ps", "--status", "running", "--services", "worker"
             ).splitlines()
             if "worker" not in running_services:
                 raise RuntimeError("Long-running worker container exited after processing its job")
 
             worker_logs = _run_compose(
+                "--profile",
+                "worker",
                 "logs", "--no-color", "--tail=150", "worker"
             )
             if "Worker supervisor started; preparation-only mode" not in worker_logs:
                 raise RuntimeError("Worker startup banner was not present in container logs")
 
-            _run_compose("stop", "worker")
+            _run_compose("--profile", "worker", "stop", "worker")
 
         with Session(engine) as db:
             stored_job = db.get(Job, job_id)

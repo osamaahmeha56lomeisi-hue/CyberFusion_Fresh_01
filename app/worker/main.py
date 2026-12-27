@@ -14,7 +14,8 @@ from app.worker.supervisor import run_once
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="cyberfusion-worker")
-    parser.add_argument("--once", action="store_true", help="Prepare one queued internal job and exit")
+    parser.add_argument("--once", action="store_true",
+        help="Prepare one queued internal job and exit")
     parser.add_argument("--poll-seconds", type=float, default=3.0)
     args = parser.parse_args()
     if not 0.5 <= args.poll_seconds <= 60:
@@ -26,7 +27,8 @@ def main() -> None:
     if not settings.cyberfusion_worker_id or not settings.cyberfusion_worker_token:
         raise SystemExit("CYBERFUSION_WORKER_ID and CYBERFUSION_WORKER_TOKEN are required")
 
-    logging.basicConfig(level=settings.log_level.upper(), format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(level=settings.log_level.upper(),
+        format="%(asctime)s %(levelname)s %(message)s")
     engine = create_engine(settings.worker_database_url, pool_pre_ping=True)
     factory = sessionmaker(bind=engine, class_=Session, autoflush=False, expire_on_commit=False)
     try:

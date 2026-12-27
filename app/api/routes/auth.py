@@ -61,7 +61,8 @@ def _public_user(user: User) -> UserPublic:
 
 
 @router.post("/login", response_model=LoginResponse)
-def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, request: Request, response: Response,
+    db: Session = Depends(get_db)):
     settings: Settings = request.app.state.settings
     client_ip = request.client.host if request.client else "unknown"
     if not _is_same_origin_login(request):

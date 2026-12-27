@@ -1,7 +1,10 @@
+param(
+    [string]$BaseUrl = 'http://127.0.0.1:18080',
+    [string]$OwnerUsername = 'osama_alomaisi'
+)
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$BaseUrl = 'http://127.0.0.1:18080'
-$OwnerUsername = 'osama_alomaisi'
 
 function Connect-CF {
     param([string]$Username)

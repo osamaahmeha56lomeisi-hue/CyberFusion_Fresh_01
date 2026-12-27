@@ -150,12 +150,12 @@ jobs:
       POSTGRES_DB_NAME: cyberfusion_gate53_ci
       POSTGRES_HOST_PORT: "55432"
       API_HOST_PORT: "18080"
-      POSTGRES_BOOTSTRAP_PASSWORD: 1111111111111111111111111111111111111111111111111111111111111111
-      DB_MIGRATOR_PASSWORD: 2222222222222222222222222222222222222222222222222222222222222222
-      DB_APP_PASSWORD: 3333333333333333333333333333333333333333333333333333333333333333
-      DB_WORKER_PASSWORD: 4444444444444444444444444444444444444444444444444444444444444444
+      POSTGRES_BOOTSTRAP_PASSWORD: "1111111111111111111111111111111111111111111111111111111111111111"
+      DB_MIGRATOR_PASSWORD: "2222222222222222222222222222222222222222222222222222222222222222"
+      DB_APP_PASSWORD: "3333333333333333333333333333333333333333333333333333333333333333"
+      DB_WORKER_PASSWORD: "4444444444444444444444444444444444444444444444444444444444444444"
       CYBERFUSION_WORKER_ID: cyberfusion-gate53-ci-worker
-      CYBERFUSION_WORKER_TOKEN: 5555555555555555555555555555555555555555555555555555555555555555
+      CYBERFUSION_WORKER_TOKEN: "5555555555555555555555555555555555555555555555555555555555555555"
       MIGRATION_DATABASE_URL: postgresql+psycopg://cf_migrator:2222222222222222222222222222222222222222222222222222222222222222@127.0.0.1:55432/cyberfusion_gate53_ci
       CYBERFUSION_TEST_API_URL: http://127.0.0.1:18080
     steps:
@@ -197,3 +197,43 @@ jobs:
           docker compose --profile worker ps -a || true
           docker compose --profile worker logs --no-color --tail=200 db migrate api worker || true
           docker compose --profile worker down -v --remove-orphans
+
+  windows-powershell-qualification:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Parse and validate Gate 5.3 PowerShell deployment flow on Windows
+        shell: pwsh
+        run: |
+          $files = @(
+            "Initialize-CyberFusion.ps1",
+            "scripts/Install-Gate53.ps1",
+            "scripts/verify-gate522.ps1",
+            "scripts/verify-gate53.ps1"
+          )
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $file), [ref]$tokens, [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List | Out-String | Write-Error
+            }
+            Write-Host "PASS: Windows PowerShell parsed $file"
+          }
+
+          $installer = Get-Content -LiteralPath "scripts/Install-Gate53.ps1" -Raw
+          if ($installer -notmatch "API_HOST_PORT" -or
+              $installer -notmatch "verify-gate522\.ps1 -BaseUrl \$baseUrl" -or
+              $installer -notmatch "verify-gate53\.ps1 -BaseUrl \$baseUrl") {
+            throw "Gate 5.3 installer is not wired to the configured API port and both lifecycle verifiers."
+          }
+
+          $verification = Get-Content -LiteralPath "scripts/verify-gate53.ps1" -Raw
+          if ($verification -notmatch "\[string\]\$BaseUrl") {
+            throw "Gate 5.3 API verifier must expose a configurable BaseUrl parameter."
+          }
+          Write-Host "PASS: Windows installer API-port and verification wiring."

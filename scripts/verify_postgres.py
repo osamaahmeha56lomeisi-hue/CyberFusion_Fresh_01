@@ -337,19 +337,107 @@ def main() -> None:
                 _check(worker_user == "cf_worker",
                     f"Worker must connect as cf_worker, got {worker_user}")
                 worker_role = connection.execute(
-                    text("SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = current_user")
+                    text(
+                        "SELECT rolsuper, rolcreatedb, rolcreaterole "
+                        "FROM pg_roles WHERE rolname = current_user"
+                    )
                 ).mappings().one()
-                _check(not worker_role["rolsuper"] and not worker_role["rolcreatedb"] and not worker_role["rolcreaterole"], "Worker role has excessive database-level privileges")
-                _check(not connection.scalar(text("SELECT has_schema_privilege(current_user, 'public', 'CREATE')")), "Worker must not have CREATE on public schema")
-                _check(connection.scalar(text("SELECT has_table_privilege(current_user, 'public.jobs', 'SELECT')")), "Worker must be able to read jobs")
-                _check(connection.scalar(text("SELECT has_column_privilege(current_user, 'public.jobs', 'status', 'UPDATE')")), "Worker must be able to update leased job state")
-                _check(connection.scalar(text("SELECT has_table_privilege(current_user, 'public.execution_manifests', 'INSERT')")), "Worker must be able to append execution manifests")
-                _check(not connection.scalar(text("SELECT has_table_privilege(current_user, 'public.execution_manifests', 'UPDATE')")), "Worker must not be able to mutate manifests")
-                _check(not connection.scalar(text("SELECT has_table_privilege(current_user, 'public.execution_manifests', 'DELETE')")), "Worker must not be able to delete manifests")
-                _check(not connection.scalar(text("SELECT has_table_privilege(current_user, 'public.worker_registrations', 'UPDATE')")), "Worker must not have table-wide update on its registry")
-                _check(connection.scalar(text("SELECT has_column_privilege(current_user, 'public.worker_registrations', 'last_seen_at', 'UPDATE')")), "Worker must be able to update its heartbeat timestamp")
-                _check(connection.scalar(text("SELECT has_column_privilege(current_user, 'public.worker_registrations', 'updated_at', 'UPDATE')")), "Worker must be able to update its registry modification timestamp")
-                _check(not connection.scalar(text("SELECT has_column_privilege(current_user, 'public.worker_registrations', 'token_hash', 'UPDATE')")), "Worker must not change its authentication token hash")
+                _check(
+                    not worker_role["rolsuper"]
+                    and not worker_role["rolcreatedb"]
+                    and not worker_role["rolcreaterole"],
+                    "Worker role has excessive database-level privileges",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_schema_privilege(current_user, "
+                            "'public', 'CREATE')"
+                        )
+                    ),
+                    "Worker must not have CREATE on public schema",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.jobs', 'SELECT')"
+                        )
+                    ),
+                    "Worker must be able to read jobs",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.jobs', 'status', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must be able to update leased job state",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.execution_manifests', 'INSERT')"
+                        )
+                    ),
+                    "Worker must be able to append execution manifests",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.execution_manifests', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must not be able to mutate manifests",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.execution_manifests', 'DELETE')"
+                        )
+                    ),
+                    "Worker must not be able to delete manifests",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.worker_registrations', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must not have table-wide update on its registry",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.worker_registrations', 'last_seen_at', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must be able to update its heartbeat timestamp",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.worker_registrations', 'updated_at', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must be able to update its registry modification timestamp",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.worker_registrations', 'token_hash', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must not change its authentication token hash",
+                )
                 _check(not connection.scalar(text("SELECT has_column_privilege(current_user, 'public.worker_registrations', 'status', 'UPDATE')")), "Worker must not activate or revoke worker registrations")
                 results["worker_role"] = worker_user
                 results["worker_role_least_privilege"] = "PASS"

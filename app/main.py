@@ -33,7 +33,7 @@ def create_app(
     application.state.settings = active_settings
 
     if session_factory is not None:
-        def override_get_db() -> Generator[Session, None, None]:
+        def override_get_db() -> Generator[Session]:
             with session_factory() as db:
                 yield db
 

@@ -51,11 +51,11 @@ foreach ($key in @('DB_WORKER_PASSWORD', 'CYBERFUSION_WORKER_TOKEN')) {
     }
 }
 
-Write-Host '[1/8] Validate Docker Compose configuration...' -ForegroundColor Cyan
+Write-Host '[1/9] Validate Docker Compose configuration...' -ForegroundColor Cyan
 docker compose config --quiet
 if ($LASTEXITCODE -ne 0) { throw 'docker compose config failed.' }
 
-Write-Host '[2/8] Recreate only the PostgreSQL container to load the worker DB secret. The named volume is preserved...' -ForegroundColor Cyan
+Write-Host '[2/9] Recreate only the PostgreSQL container to load the worker DB secret. The named volume is preserved...' -ForegroundColor Cyan
 docker compose up -d --force-recreate db
 if ($LASTEXITCODE -ne 0) {
     throw 'PostgreSQL container recreation failed. The named volume was not removed.'
@@ -70,7 +70,7 @@ if (-not $dbReady) {
     throw 'PostgreSQL did not become ready after container recreation.'
 }
 
-Write-Host '[3/8] Create/update the dedicated least-privilege cf_worker database role...' -ForegroundColor Cyan
+Write-Host '[3/9] Create/update the dedicated least-privilege cf_worker database role...' -ForegroundColor Cyan
 $sql = @'
 DO $worker_role$
 BEGIN
@@ -87,11 +87,11 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Could not create the cf_worker database role. No database volume was deleted.'
 }
 
-Write-Host '[4/8] Build the migration, API, and worker images...' -ForegroundColor Cyan
+Write-Host '[4/9] Build the migration, API, and worker images...' -ForegroundColor Cyan
 docker compose build migrate api worker
 if ($LASTEXITCODE -ne 0) { throw 'Docker image build failed.' }
 
-Write-Host '[5/8] Apply Gate 5.3 migration, runtime grants, worker registry, and PostgreSQL verification...' -ForegroundColor Cyan
+Write-Host '[5/9] Apply Gate 5.3 migration, runtime grants, worker registry, and PostgreSQL verification...' -ForegroundColor Cyan
 docker compose up -d --force-recreate migrate
 if ($LASTEXITCODE -ne 0) { throw 'Migration service failed to start.' }
 $migrateId = [string](docker compose ps -aq migrate | Select-Object -First 1)
@@ -115,7 +115,7 @@ if (-not $migrationFinished -or $migrationExitCode -ne 0) {
     throw 'Migration/worker-role verification did not finish with exit code 0. Review migrate logs above.'
 }
 
-Write-Host '[6/8] Recreate API and wait for readiness...' -ForegroundColor Cyan
+Write-Host '[6/9] Recreate API and wait for readiness...' -ForegroundColor Cyan
 docker compose up -d --force-recreate api
 if ($LASTEXITCODE -ne 0) { throw 'API recreation failed.' }
 $ready = $false
@@ -134,7 +134,7 @@ if (-not $ready) {
     throw 'API did not become ready.'
 }
 
-Write-Host '[7/8] Create a fresh approved INTERNAL_NOOP job...' -ForegroundColor Cyan
+Write-Host '[7/9] Create a fresh approved INTERNAL_NOOP job...' -ForegroundColor Cyan
 & .\scripts\verify-gate522.ps1 -BaseUrl $baseUrl
 
 Write-Host '[8/9] Run the preparation-only worker and verify its result...' -ForegroundColor Cyan

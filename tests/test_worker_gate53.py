@@ -61,7 +61,7 @@ def _create_queued_job(session_factory, *, corrupt_snapshot: bool = False, handl
         user = User(
             username=f"worker-test-{uuid4().hex[:8]}",
             email=f"{uuid4().hex}@example.test",
-            password_hash="not-used-in-test",
+            password_hash=hashlib.sha256(b"test-only-placeholder").hexdigest(),
             role_id=role.id,
             status="ACTIVE",
         )
@@ -236,8 +236,6 @@ def test_worker_quarantines_unregistered_handler_without_execution_manifest(sess
 
 def test_supervisor_recovers_expired_fenced_lease(session_factory):
     from datetime import timedelta
-    from uuid import UUID
-    from app.models import JobEvent
 
     job_id, _ = _create_queued_job(session_factory)
     with session_factory() as db:

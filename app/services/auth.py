@@ -75,7 +75,7 @@ def revoke_session(db: Session, session_row: UserSession) -> None:
 
 
 def _login_bucket_key(bucket_type: str, subject: str) -> str:
-    raw = f"{bucket_type}:{subject.strip().lower()}".encode("utf-8")
+    raw = f"{bucket_type}:{subject.strip().lower()}".encode()
     return hashlib.sha256(raw).hexdigest()
 
 

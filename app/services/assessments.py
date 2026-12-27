@@ -12,7 +12,6 @@ from app.models import Assessment, AssessmentConfig, Scope, ScopeSnapshot
 from app.security.policy import POLICY_VERSION
 from app.services.scopes import validate_scope
 
-
 PLANNER_VERSION = "cyberfusion-planner/5.2.2"
 
 

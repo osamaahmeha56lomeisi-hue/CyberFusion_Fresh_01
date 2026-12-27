@@ -39,12 +39,15 @@ def get_latest_snapshot(db: Session, scope_id: UUID) -> ScopeSnapshot | None:
     )
 
 
-def verify_snapshot(scope: Scope, snapshot: ScopeSnapshot | None) -> tuple[bool, list[dict[str, str]]]:
+def verify_snapshot(scope: Scope, snapshot: ScopeSnapshot | None) -> tuple[bool, list[dict[str,
+    str]]]:
     errors: list[dict[str, str]] = []
     if snapshot is None:
-        return False, [{"code": "SCOPE_SNAPSHOT_MISSING", "message": "No approved scope snapshot exists"}]
+        return False, [{"code": "SCOPE_SNAPSHOT_MISSING",
+            "message": "No approved scope snapshot exists"}]
     if snapshot.scope_id != scope.id or snapshot.scope_version != scope.version:
-        errors.append({"code": "SCOPE_SNAPSHOT_MISMATCH", "message": "Snapshot does not match the current scope version"})
+        errors.append({"code": "SCOPE_SNAPSHOT_MISMATCH",
+            "message": "Snapshot does not match the current scope version"})
     canonical = json.dumps(
         snapshot.snapshot_json,
         sort_keys=True,
@@ -53,7 +56,8 @@ def verify_snapshot(scope: Scope, snapshot: ScopeSnapshot | None) -> tuple[bool,
     )
     calculated = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
     if not hmac.compare_digest(calculated, snapshot.snapshot_hash):
-        errors.append({"code": "SCOPE_SNAPSHOT_HASH_MISMATCH", "message": "Snapshot hash does not match its stored content"})
+        errors.append({"code": "SCOPE_SNAPSHOT_HASH_MISMATCH",
+            "message": "Snapshot hash does not match its stored content"})
     if scope.status != "ACTIVE":
         errors.append({"code": "SCOPE_NOT_ACTIVE", "message": "The referenced scope is not active"})
     errors.extend(validate_scope(scope))
@@ -98,9 +102,11 @@ def validate_assessment_record(
     db: Session, assessment: Assessment
 ) -> tuple[bool, list[dict[str, str]], bool]:
     scope = load_scope_with_targets(db, assessment.scope_id)
-    snapshot = db.get(ScopeSnapshot, assessment.scope_snapshot_id) if assessment.scope_snapshot_id else None
+    snapshot = db.get(ScopeSnapshot,
+        assessment.scope_snapshot_id) if assessment.scope_snapshot_id else None
     if scope is None:
-        return False, [{"code": "SCOPE_NOT_FOUND", "message": "Assessment scope no longer exists"}], False
+        return False, [{"code": "SCOPE_NOT_FOUND",
+            "message": "Assessment scope no longer exists"}], False
     valid_snapshot, errors = verify_snapshot(scope, snapshot)
     return valid_snapshot, errors, valid_snapshot
 

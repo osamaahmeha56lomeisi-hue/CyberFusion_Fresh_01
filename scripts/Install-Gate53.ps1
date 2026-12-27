@@ -137,7 +137,7 @@ if (-not $ready) {
 Write-Host '[7/8] Create a fresh approved INTERNAL_NOOP job...' -ForegroundColor Cyan
 & .\scripts\verify-gate522.ps1 -BaseUrl $baseUrl
 
-Write-Host '[8/8] Run the preparation-only worker and verify its result...' -ForegroundColor Cyan
+Write-Host '[8/9] Run the preparation-only worker and verify its result...' -ForegroundColor Cyan
 $workerOutput = docker compose --profile worker run --rm --no-deps worker python -m app.worker.main --once
 $workerExitCode = $LASTEXITCODE
 if ($workerExitCode -ne 0) {
@@ -165,7 +165,7 @@ Write-Host "Manifest ID: $($workerResult.manifest_id)"
 Write-Host 'Verify the persisted manifest through the API...' -ForegroundColor Cyan
 & .\scripts\verify-gate53.ps1 -BaseUrl $baseUrl -JobId $workerResult.job_id -ManifestId $workerResult.manifest_id
 
-Write-Host 'Start the long-running preparation-only worker service...' -ForegroundColor Cyan
+Write-Host '[9/9] Start the long-running preparation-only worker service...' -ForegroundColor Cyan
 docker compose --profile worker up -d worker
 if ($LASTEXITCODE -ne 0) { throw 'Long-running worker service failed to start.' }
 

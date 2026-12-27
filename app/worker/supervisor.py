@@ -119,7 +119,10 @@ def _recover_expired_leases(
             job.lease_token = None
             job.heartbeat_at = now
             job.last_error_code = "WORKER_LEASE_EXPIRED"
-            job.last_error_message = "The previous worker lease expired; its fencing token is no longer valid."
+            job.last_error_message = (
+                "The previous worker lease expired; "
+                "its fencing token is no longer valid."
+            )
             job.updated_at = now
             db.add(JobEvent(
                 job_id=job.id,
@@ -281,9 +284,14 @@ def _prepare_manifest(
             or job.locked_until is None
             or _utc(job.locked_until) <= now
         ):
-            raise WorkerLeaseError("Worker lease is missing, expired, or fenced by a newer claim")
+            raise WorkerLeaseError(
+                "Worker lease is missing, expired, or fenced by a newer claim"
+            )
 
-        if job.job_type not in _ALLOWED_JOB_TYPES or job.payload.get("handler") not in _ALLOWED_HANDLERS:
+        if (
+            job.job_type not in _ALLOWED_JOB_TYPES
+            or job.payload.get("handler") not in _ALLOWED_HANDLERS
+        ):
             job.status = "NEEDS_REVIEW"
             job.last_error_code = "UNSUPPORTED_JOB_HANDLER"
             job.last_error_message = "Job type or handler is not registered in this gate."
@@ -305,7 +313,11 @@ def _prepare_manifest(
                 "reason": "UNSUPPORTED_JOB_HANDLER"}
 
         assessment = db.scalar(select(Assessment).where(Assessment.id == job.assessment_id))
-        if assessment is None or assessment.status != "QUEUED" or assessment.scope_snapshot_id is None:
+        if (
+            assessment is None
+            or assessment.status != "QUEUED"
+            or assessment.scope_snapshot_id is None
+        ):
             return _quarantine_invalid_job(
                 db, job, worker_id=worker_id, generation=generation,
                 code="ASSESSMENT_STATE_INVALID",
@@ -313,14 +325,22 @@ def _prepare_manifest(
             )
 
         scope = db.scalar(select(Scope).where(Scope.id == assessment.scope_id))
-        snapshot = db.scalar(select(ScopeSnapshot).where(ScopeSnapshot.id == assessment.scope_snapshot_id))
+        snapshot = db.scalar(
+            select(ScopeSnapshot).where(
+                ScopeSnapshot.id == assessment.scope_snapshot_id
+            )
+        )
         if scope is None or snapshot is None:
             return _quarantine_invalid_job(
                 db, job, worker_id=worker_id, generation=generation,
                 code="SCOPE_SNAPSHOT_MISSING", message="Scope or approved snapshot is missing.",
             )
         valid, errors = verify_snapshot(scope, snapshot)
-        if not valid or snapshot.id != assessment.scope_snapshot_id or job.payload.get("scope_snapshot_id") != str(snapshot.id):
+        if (
+            not valid
+            or snapshot.id != assessment.scope_snapshot_id
+            or job.payload.get("scope_snapshot_id") != str(snapshot.id)
+        ):
             return _quarantine_invalid_job(
                 db, job, worker_id=worker_id, generation=generation,
                 code="SCOPE_SNAPSHOT_INVALID", message="Approved scope snapshot validation failed.",

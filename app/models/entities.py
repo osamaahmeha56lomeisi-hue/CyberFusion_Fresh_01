@@ -223,7 +223,8 @@ class Assessment(Base):
     __tablename__ = "assessments"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('DRAFT','VALIDATED','APPROVED','QUEUED','RUNNING','ANALYZING','REVIEW','COMPLETED','PARTIAL','FAILED','CANCELLED')",
+            "status IN ('DRAFT','VALIDATED','APPROVED','QUEUED','RUNNING',"
+            "'ANALYZING','REVIEW','COMPLETED','PARTIAL','FAILED','CANCELLED')",
             name="assessment_status",
         ),
         CheckConstraint("version >= 1", name="assessment_version_positive"),
@@ -265,7 +266,8 @@ class Job(Base):
     __tablename__ = "jobs"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('PENDING','QUEUED','RUNNING','RETRY_WAIT','SUCCEEDED','FAILED','CANCEL_REQUESTED','CANCELLED','EXPIRED','NEEDS_REVIEW')",
+            "status IN ('PENDING','QUEUED','RUNNING','RETRY_WAIT','SUCCEEDED',"
+            "'FAILED','CANCEL_REQUESTED','CANCELLED','EXPIRED','NEEDS_REVIEW')",
             name="job_status",
         ),
         CheckConstraint("attempt >= 0 AND max_attempts >= 1", name="job_attempt_bounds"),

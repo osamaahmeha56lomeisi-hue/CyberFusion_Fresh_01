@@ -1,6 +1,8 @@
 param(
     [string]$BaseUrl = 'http://127.0.0.1:18080',
-    [string]$OwnerUsername = 'osama_alomaisi'
+    [string]$OwnerUsername = 'osama_alomaisi',
+    [string]$JobId = '',
+    [string]$ManifestId = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,9 +34,13 @@ $found = $null
 foreach ($assessment in $assessments) {
     $jobs = @(Invoke-RestMethod -Uri "$BaseUrl/api/v1/assessments/$($assessment.id)/jobs" -Method GET -WebSession $identity.Session)
     foreach ($job in $jobs) {
+        if ($JobId -and [string]$job.id -ne $JobId) { continue }
         if ($job.job_type -eq 'INTERNAL_NOOP' -and $job.status -eq 'NEEDS_REVIEW') {
             $manifests = @(Invoke-RestMethod -Uri "$BaseUrl/api/v1/assessments/$($assessment.id)/manifests" -Method GET -WebSession $identity.Session)
-            $manifest = $manifests | Where-Object { $_.job_id -eq $job.id } | Select-Object -First 1
+            $manifest = $manifests | Where-Object {
+                $_.job_id -eq $job.id -and
+                (-not $ManifestId -or [string]$_.id -eq $ManifestId)
+            } | Select-Object -First 1
             if ($manifest) { $found = [PSCustomObject]@{ Assessment = $assessment; Job = $job; Manifest = $manifest }; break }
         }
     }

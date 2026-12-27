@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import time
 from uuid import UUID, uuid4
@@ -22,8 +23,12 @@ from app.worker.supervisor import verify_manifest_hash
 
 
 def _run_compose(*args: str) -> str:
-    completed = subprocess.run(
-        ["docker", "compose", *args],
+    docker_cli = shutil.which("docker")
+    if docker_cli is None:
+        raise RuntimeError("Docker CLI was not found on PATH")
+    # All arguments are fixed by this qualification script; no user input is executed.
+    completed = subprocess.run(  # noqa: S603
+        [docker_cli, "compose", *args],
         check=True,
         capture_output=True,
         text=True,
@@ -165,7 +170,9 @@ def main() -> None:
                     "from sqlalchemy import create_engine, text; "
                     "from app.core.config import get_settings; "
                     "engine=create_engine(get_settings().worker_database_url); "
-                    "connection=engine.connect(); print(connection.scalar(text('SELECT current_user'))); connection.close(); "
+                    "connection=engine.connect(); "
+                    "print(connection.scalar(text('SELECT current_user'))); "
+                    "connection.close(); " 
                     "engine.dispose()"
                 ),
             )
@@ -192,7 +199,9 @@ def main() -> None:
                     break
                 time.sleep(2)
             else:
-                logs = _run_compose("--profile", "worker", "logs", "--no-color", "--tail=150", "worker")
+                logs = _run_compose(
+                    "--profile", "worker", "logs", "--no-color", "--tail=150", "worker"
+                )
                 raise RuntimeError(
                     "Worker container did not prepare a manifest within 90 seconds. "
                     f"Worker logs:\\n{logs}"

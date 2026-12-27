@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import timezone
 from uuid import UUID, uuid4
 
 import pytest

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from sqlalchemy import create_engine, text
@@ -132,6 +132,46 @@ def main() -> None:
             connection.execute(text("SELECT id FROM jobs WHERE false FOR UPDATE SKIP LOCKED")).all()
             results["skip_locked_syntax"] = "PASS"
 
+            # Exercise SKIP LOCKED with two independent PostgreSQL connections.
+            # The probe row is created inside connection A's transaction and is
+            # rolled back; connection B must not see/claim the locked row.
+            probe_job_id = uuid4()
+            probe_key = f"gate53-skip-locked-{probe_job_id}"
+            with migration_engine.connect() as claimant_a, migration_engine.connect() as claimant_b:
+                tx_a = claimant_a.begin()
+                claimant_a.execute(
+                    text(
+                        "INSERT INTO jobs "
+                        "(id, assessment_id, job_type, status, priority, idempotency_key, payload, "
+                        "attempt, max_attempts, available_at, created_at, updated_at, "
+                        "lease_generation) "
+                        "VALUES (:id, NULL, 'INTERNAL_NOOP', 'QUEUED', 1, :key, "
+                        "CAST(:payload AS JSON), 0, 1, :now, :now, :now, 0)"
+                    ),
+                    {
+                        "id": probe_job_id,
+                        "key": probe_key,
+                        "payload": json.dumps({"handler": "internal.noop",
+                            "execution_enabled": False}),
+                        "now": datetime.now(UTC),
+                    },
+                )
+                locked = claimant_a.execute(
+                    text("SELECT id FROM jobs WHERE id = :id FOR UPDATE SKIP LOCKED"),
+                    {"id": probe_job_id},
+                ).scalar_one_or_none()
+                _check(locked == probe_job_id,
+                    "First PostgreSQL claimant did not lock its probe job")
+                tx_b = claimant_b.begin()
+                skipped = claimant_b.execute(
+                    text("SELECT id FROM jobs WHERE id = :id FOR UPDATE SKIP LOCKED"),
+                    {"id": probe_job_id},
+                ).scalar_one_or_none()
+                _check(skipped is None, "Second PostgreSQL claimant did not skip the locked job")
+                tx_b.rollback()
+                tx_a.rollback()
+            results["skip_locked_two_connection_contention"] = "PASS"
+
             # Prove the audit trigger rejects mutation. End the inspection transaction,
             # then use an outer transaction plus a savepoint so the probe leaves no row.
             connection.rollback()
@@ -150,7 +190,7 @@ def main() -> None:
                     "id": probe_id,
                     "action": action,
                     "metadata": json.dumps({"probe": True}),
-                    "created_at": datetime.now(timezone.utc),
+                    "created_at": datetime.now(UTC),
                 },
             )
             savepoint = connection.begin_nested()
@@ -192,7 +232,7 @@ def main() -> None:
                     "id": decision_id,
                     "policy_hash": "0" * 64,
                     "metadata": json.dumps({"probe": True}),
-                    "evaluated_at": datetime.now(timezone.utc),
+                    "evaluated_at": datetime.now(UTC),
                 },
             )
             savepoint = connection.begin_nested()
@@ -289,27 +329,125 @@ def main() -> None:
             results["runtime_role_least_privilege"] = "PASS"
 
         worker_url = settings.worker_database_url
-        _check(bool(worker_url), "WORKER_DATABASE_URL is required for Gate 5.3 PostgreSQL verification")
+        _check(bool(worker_url),
+            "WORKER_DATABASE_URL is required for Gate 5.3 PostgreSQL verification")
         worker_engine = create_engine(worker_url, pool_pre_ping=True)
         try:
             with worker_engine.connect() as connection:
                 worker_user = connection.scalar(text("SELECT current_user"))
-                _check(worker_user == "cf_worker", f"Worker must connect as cf_worker, got {worker_user}")
+                _check(worker_user == "cf_worker",
+                    f"Worker must connect as cf_worker, got {worker_user}")
                 worker_role = connection.execute(
-                    text("SELECT rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = current_user")
+                    text(
+                        "SELECT rolsuper, rolcreatedb, rolcreaterole "
+                        "FROM pg_roles WHERE rolname = current_user"
+                    )
                 ).mappings().one()
-                _check(not worker_role["rolsuper"] and not worker_role["rolcreatedb"] and not worker_role["rolcreaterole"], "Worker role has excessive database-level privileges")
-                _check(not connection.scalar(text("SELECT has_schema_privilege(current_user, 'public', 'CREATE')")), "Worker must not have CREATE on public schema")
-                _check(connection.scalar(text("SELECT has_table_privilege(current_user, 'public.jobs', 'SELECT')")), "Worker must be able to read jobs")
-                _check(connection.scalar(text("SELECT has_column_privilege(current_user, 'public.jobs', 'status', 'UPDATE')")), "Worker must be able to update leased job state")
-                _check(connection.scalar(text("SELECT has_table_privilege(current_user, 'public.execution_manifests', 'INSERT')")), "Worker must be able to append execution manifests")
-                _check(not connection.scalar(text("SELECT has_table_privilege(current_user, 'public.execution_manifests', 'UPDATE')")), "Worker must not be able to mutate manifests")
-                _check(not connection.scalar(text("SELECT has_table_privilege(current_user, 'public.execution_manifests', 'DELETE')")), "Worker must not be able to delete manifests")
-                _check(not connection.scalar(text("SELECT has_table_privilege(current_user, 'public.worker_registrations', 'UPDATE')")), "Worker must not have table-wide update on its registry")
-                _check(connection.scalar(text("SELECT has_column_privilege(current_user, 'public.worker_registrations', 'last_seen_at', 'UPDATE')")), "Worker must be able to update its heartbeat timestamp")
-                _check(connection.scalar(text("SELECT has_column_privilege(current_user, 'public.worker_registrations', 'updated_at', 'UPDATE')")), "Worker must be able to update its registry modification timestamp")
-                _check(not connection.scalar(text("SELECT has_column_privilege(current_user, 'public.worker_registrations', 'token_hash', 'UPDATE')")), "Worker must not change its authentication token hash")
-                _check(not connection.scalar(text("SELECT has_column_privilege(current_user, 'public.worker_registrations', 'status', 'UPDATE')")), "Worker must not activate or revoke worker registrations")
+                _check(
+                    not worker_role["rolsuper"]
+                    and not worker_role["rolcreatedb"]
+                    and not worker_role["rolcreaterole"],
+                    "Worker role has excessive database-level privileges",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_schema_privilege(current_user, "
+                            "'public', 'CREATE')"
+                        )
+                    ),
+                    "Worker must not have CREATE on public schema",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.jobs', 'SELECT')"
+                        )
+                    ),
+                    "Worker must be able to read jobs",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.jobs', 'status', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must be able to update leased job state",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.execution_manifests', 'INSERT')"
+                        )
+                    ),
+                    "Worker must be able to append execution manifests",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.execution_manifests', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must not be able to mutate manifests",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.execution_manifests', 'DELETE')"
+                        )
+                    ),
+                    "Worker must not be able to delete manifests",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_table_privilege(current_user, "
+                            "'public.worker_registrations', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must not have table-wide update on its registry",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.worker_registrations', 'last_seen_at', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must be able to update its heartbeat timestamp",
+                )
+                _check(
+                    connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.worker_registrations', 'updated_at', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must be able to update its registry modification timestamp",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.worker_registrations', 'token_hash', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must not change its authentication token hash",
+                )
+                _check(
+                    not connection.scalar(
+                        text(
+                            "SELECT has_column_privilege(current_user, "
+                            "'public.worker_registrations', 'status', 'UPDATE')"
+                        )
+                    ),
+                    "Worker must not activate or revoke worker registrations",
+                )
                 results["worker_role"] = worker_user
                 results["worker_role_least_privilege"] = "PASS"
         finally:

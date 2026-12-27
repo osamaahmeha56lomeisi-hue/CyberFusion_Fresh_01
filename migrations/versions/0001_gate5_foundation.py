@@ -4,8 +4,8 @@ Revision ID: 0001_gate5_foundation
 Revises:
 Create Date: 2026-11-05
 """
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0001_gate5_foundation"
 down_revision = None
@@ -23,8 +23,10 @@ def upgrade() -> None:
     sa.Column('window_started_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('blocked_until', sa.DateTime(timezone=True), nullable=True),
     sa.Column('last_attempt_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint("bucket_type IN ('PAIR','IP')", name=op.f('ck_auth_login_attempts_login_bucket_type')),
-    sa.CheckConstraint('failed_attempts >= 0', name=op.f('ck_auth_login_attempts_login_failed_attempts_nonnegative')),
+    sa.CheckConstraint("bucket_type IN ('PAIR','IP')",
+        name=op.f('ck_auth_login_attempts_login_bucket_type')),
+    sa.CheckConstraint('failed_attempts >= 0',
+        name=op.f('ck_auth_login_attempts_login_failed_attempts_nonnegative')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_auth_login_attempts')),
     sa.UniqueConstraint('key_hash', name=op.f('uq_auth_login_attempts_key_hash'))
     )
@@ -57,8 +59,10 @@ def upgrade() -> None:
     op.create_table('role_permissions',
     sa.Column('role_id', sa.Uuid(), nullable=False),
     sa.Column('permission_id', sa.Uuid(), nullable=False),
-    sa.ForeignKeyConstraint(['permission_id'], ['permissions.id'], name=op.f('fk_role_permissions_permission_id_permissions'), ondelete='CASCADE'),
-    sa.ForeignKeyConstraint(['role_id'], ['roles.id'], name=op.f('fk_role_permissions_role_id_roles'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['permission_id'], ['permissions.id'],
+        name=op.f('fk_role_permissions_permission_id_permissions'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['role_id'], ['roles.id'],
+        name=op.f('fk_role_permissions_role_id_roles'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('role_id', 'permission_id', name=op.f('pk_role_permissions'))
     )
     op.create_table('users',
@@ -71,7 +75,8 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('last_login_at', sa.DateTime(timezone=True), nullable=True),
-    sa.CheckConstraint("status IN ('ACTIVE','DISABLED','LOCKED','PENDING')", name=op.f('ck_users_user_status')),
+    sa.CheckConstraint("status IN ('ACTIVE','DISABLED','LOCKED','PENDING')",
+        name=op.f('ck_users_user_status')),
     sa.ForeignKeyConstraint(['role_id'], ['roles.id'], name=op.f('fk_users_role_id_roles')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_users')),
     sa.UniqueConstraint('email', name=op.f('uq_users_email'))
@@ -90,13 +95,18 @@ def upgrade() -> None:
     sa.Column('correlation_id', sa.String(length=100), nullable=True),
     sa.Column('metadata', sa.JSON(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint("actor_type IN ('USER','SERVICE','SYSTEM','ANONYMOUS')", name=op.f('ck_audit_events_audit_actor_type')),
-    sa.CheckConstraint("result IN ('SUCCESS','DENIED','FAILED','PARTIAL')", name=op.f('ck_audit_events_audit_result')),
-    sa.ForeignKeyConstraint(['actor_user_id'], ['users.id'], name=op.f('fk_audit_events_actor_user_id_users')),
+    sa.CheckConstraint("actor_type IN ('USER','SERVICE','SYSTEM','ANONYMOUS')",
+        name=op.f('ck_audit_events_audit_actor_type')),
+    sa.CheckConstraint("result IN ('SUCCESS','DENIED','FAILED','PARTIAL')",
+        name=op.f('ck_audit_events_audit_result')),
+    sa.ForeignKeyConstraint(['actor_user_id'], ['users.id'],
+        name=op.f('fk_audit_events_actor_user_id_users')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_audit_events'))
     )
-    op.create_index(op.f('ix_audit_events_created_at'), 'audit_events', ['created_at'], unique=False)
-    op.create_index('ix_audit_resource', 'audit_events', ['resource_type', 'resource_id'], unique=False)
+    op.create_index(op.f('ix_audit_events_created_at'), 'audit_events', ['created_at'],
+        unique=False)
+    op.create_index('ix_audit_resource', 'audit_events', ['resource_type', 'resource_id'],
+        unique=False)
     op.create_table('scopes',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('owner_id', sa.Uuid(), nullable=False),
@@ -108,7 +118,8 @@ def upgrade() -> None:
     sa.Column('valid_until', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint("status IN ('DRAFT','ACTIVE','REVOKED','EXPIRED')", name=op.f('ck_scopes_scope_status')),
+    sa.CheckConstraint("status IN ('DRAFT','ACTIVE','REVOKED','EXPIRED')",
+        name=op.f('ck_scopes_scope_status')),
     sa.CheckConstraint('version >= 1', name=op.f('ck_scopes_scope_version_positive')),
     sa.ForeignKeyConstraint(['owner_id'], ['users.id'], name=op.f('fk_scopes_owner_id_users')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_scopes'))
@@ -123,11 +134,13 @@ def upgrade() -> None:
     sa.Column('last_seen_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('revoked_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('user_agent', sa.String(length=512), nullable=True),
-    sa.ForeignKeyConstraint(['user_id'], ['users.id'], name=op.f('fk_user_sessions_user_id_users'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'],
+        name=op.f('fk_user_sessions_user_id_users'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_user_sessions')),
     sa.UniqueConstraint('token_hash', name=op.f('uq_user_sessions_token_hash'))
     )
-    op.create_index('ix_user_sessions_user_expiry', 'user_sessions', ['user_id', 'expires_at'], unique=False)
+    op.create_index('ix_user_sessions_user_expiry', 'user_sessions', ['user_id', 'expires_at'],
+        unique=False)
     op.create_table('scope_snapshots',
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('scope_id', sa.Uuid(), nullable=False),
@@ -138,9 +151,12 @@ def upgrade() -> None:
     sa.Column('approved_by', sa.Uuid(), nullable=False),
     sa.Column('approved_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint('scope_version >= 1', name=op.f('ck_scope_snapshots_snapshot_scope_version_positive')),
-    sa.ForeignKeyConstraint(['approved_by'], ['users.id'], name=op.f('fk_scope_snapshots_approved_by_users')),
-    sa.ForeignKeyConstraint(['scope_id'], ['scopes.id'], name=op.f('fk_scope_snapshots_scope_id_scopes')),
+    sa.CheckConstraint('scope_version >= 1',
+        name=op.f('ck_scope_snapshots_snapshot_scope_version_positive')),
+    sa.ForeignKeyConstraint(['approved_by'], ['users.id'],
+        name=op.f('fk_scope_snapshots_approved_by_users')),
+    sa.ForeignKeyConstraint(['scope_id'], ['scopes.id'],
+        name=op.f('fk_scope_snapshots_scope_id_scopes')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_scope_snapshots')),
     sa.UniqueConstraint('scope_id', 'scope_version', name='uq_scope_snapshot_version'),
     sa.UniqueConstraint('snapshot_hash', name=op.f('uq_scope_snapshots_snapshot_hash'))
@@ -153,8 +169,10 @@ def upgrade() -> None:
     sa.Column('target_type', sa.String(length=30), nullable=False),
     sa.Column('constraints_json', sa.JSON(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint("target_type IN ('IP','CIDR','HOSTNAME','DOMAIN','URL')", name=op.f('ck_scope_targets_scope_target_type')),
-    sa.ForeignKeyConstraint(['scope_id'], ['scopes.id'], name=op.f('fk_scope_targets_scope_id_scopes'), ondelete='CASCADE'),
+    sa.CheckConstraint("target_type IN ('IP','CIDR','HOSTNAME','DOMAIN','URL')",
+        name=op.f('ck_scope_targets_scope_target_type')),
+    sa.ForeignKeyConstraint(['scope_id'], ['scopes.id'],
+        name=op.f('fk_scope_targets_scope_id_scopes'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_scope_targets')),
     sa.UniqueConstraint('scope_id', 'canonical_target', name='uq_scope_target_canonical')
     )
@@ -171,12 +189,20 @@ def upgrade() -> None:
     sa.Column('approved_by', sa.Uuid(), nullable=True),
     sa.Column('started_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('finished_at', sa.DateTime(timezone=True), nullable=True),
-    sa.CheckConstraint("status IN ('DRAFT','VALIDATED','APPROVED','QUEUED','RUNNING','ANALYZING','REVIEW','COMPLETED','PARTIAL','FAILED','CANCELLED')", name=op.f('ck_assessments_assessment_status')),
+    sa.CheckConstraint(
+        "status IN ('DRAFT','VALIDATED','APPROVED','QUEUED','RUNNING',"
+        "'ANALYZING','REVIEW','COMPLETED','PARTIAL','FAILED','CANCELLED')",
+        name=op.f('ck_assessments_assessment_status'),
+    ),
     sa.CheckConstraint('version >= 1', name=op.f('ck_assessments_assessment_version_positive')),
-    sa.ForeignKeyConstraint(['approved_by'], ['users.id'], name=op.f('fk_assessments_approved_by_users')),
-    sa.ForeignKeyConstraint(['created_by'], ['users.id'], name=op.f('fk_assessments_created_by_users')),
-    sa.ForeignKeyConstraint(['scope_id'], ['scopes.id'], name=op.f('fk_assessments_scope_id_scopes')),
-    sa.ForeignKeyConstraint(['scope_snapshot_id'], ['scope_snapshots.id'], name=op.f('fk_assessments_scope_snapshot_id_scope_snapshots')),
+    sa.ForeignKeyConstraint(['approved_by'], ['users.id'],
+        name=op.f('fk_assessments_approved_by_users')),
+    sa.ForeignKeyConstraint(['created_by'], ['users.id'],
+        name=op.f('fk_assessments_created_by_users')),
+    sa.ForeignKeyConstraint(['scope_id'], ['scopes.id'],
+        name=op.f('fk_assessments_scope_id_scopes')),
+    sa.ForeignKeyConstraint(['scope_snapshot_id'], ['scope_snapshots.id'],
+        name=op.f('fk_assessments_scope_snapshot_id_scope_snapshots')),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_assessments'))
     )
     op.create_table('scope_snapshot_targets',
@@ -186,8 +212,10 @@ def upgrade() -> None:
     sa.Column('canonical_target', sa.Text(), nullable=False),
     sa.Column('target_type', sa.String(length=30), nullable=False),
     sa.Column('constraints_json', sa.JSON(), nullable=False),
-    sa.CheckConstraint("target_type IN ('IP','CIDR','HOSTNAME','DOMAIN','URL')", name=op.f('ck_scope_snapshot_targets_snapshot_target_type')),
-    sa.ForeignKeyConstraint(['snapshot_id'], ['scope_snapshots.id'], name=op.f('fk_scope_snapshot_targets_snapshot_id_scope_snapshots'), ondelete='CASCADE'),
+    sa.CheckConstraint("target_type IN ('IP','CIDR','HOSTNAME','DOMAIN','URL')",
+        name=op.f('ck_scope_snapshot_targets_snapshot_target_type')),
+    sa.ForeignKeyConstraint(['snapshot_id'], ['scope_snapshots.id'],
+        name=op.f('fk_scope_snapshot_targets_snapshot_id_scope_snapshots'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_scope_snapshot_targets'))
     )
     op.create_table('assessment_configs',
@@ -197,7 +225,8 @@ def upgrade() -> None:
     sa.Column('policy_version', sa.String(length=50), nullable=True),
     sa.Column('configuration_json', sa.JSON(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['assessment_id'], ['assessments.id'], name=op.f('fk_assessment_configs_assessment_id_assessments'), ondelete='CASCADE'),
+    sa.ForeignKeyConstraint(['assessment_id'], ['assessments.id'],
+        name=op.f('fk_assessment_configs_assessment_id_assessments'), ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_assessment_configs')),
     sa.UniqueConstraint('assessment_id', name=op.f('uq_assessment_configs_assessment_id'))
     )
@@ -221,9 +250,15 @@ def upgrade() -> None:
     sa.Column('last_error_message', sa.Text(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint("status IN ('PENDING','QUEUED','RUNNING','RETRY_WAIT','SUCCEEDED','FAILED','CANCEL_REQUESTED','CANCELLED','EXPIRED','NEEDS_REVIEW')", name=op.f('ck_jobs_job_status')),
-    sa.CheckConstraint('attempt >= 0 AND max_attempts >= 1', name=op.f('ck_jobs_job_attempt_bounds')),
-    sa.ForeignKeyConstraint(['assessment_id'], ['assessments.id'], name=op.f('fk_jobs_assessment_id_assessments'), ondelete='RESTRICT'),
+    sa.CheckConstraint(
+        "status IN ('PENDING','QUEUED','RUNNING','RETRY_WAIT','SUCCEEDED',"
+        "'FAILED','CANCEL_REQUESTED','CANCELLED','EXPIRED','NEEDS_REVIEW')",
+        name=op.f('ck_jobs_job_status'),
+    ),
+    sa.CheckConstraint('attempt >= 0 AND max_attempts >= 1',
+        name=op.f('ck_jobs_job_attempt_bounds')),
+    sa.ForeignKeyConstraint(['assessment_id'], ['assessments.id'],
+        name=op.f('fk_jobs_assessment_id_assessments'), ondelete='RESTRICT'),
     sa.PrimaryKeyConstraint('id', name=op.f('pk_jobs')),
     sa.UniqueConstraint('idempotency_key', name=op.f('uq_jobs_idempotency_key'))
     )
@@ -255,7 +290,8 @@ def upgrade() -> None:
         END;
         $$ LANGUAGE plpgsql;
         """)
-        for table_name in ("audit_events", "job_events", "scope_snapshots", "scope_snapshot_targets"):
+        for table_name in ("audit_events", "job_events", "scope_snapshots",
+            "scope_snapshot_targets"):
             op.execute(
                 f"CREATE TRIGGER protect_{table_name}_mutation "
                 f"BEFORE UPDATE OR DELETE ON {table_name} "
@@ -265,7 +301,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     if op.get_bind().dialect.name == "postgresql":
-        for table_name in ("audit_events", "job_events", "scope_snapshots", "scope_snapshot_targets"):
+        for table_name in ("audit_events", "job_events", "scope_snapshots",
+            "scope_snapshot_targets"):
             op.execute(f"DROP TRIGGER IF EXISTS protect_{table_name}_mutation ON {table_name}")
         op.execute("DROP FUNCTION IF EXISTS cyberfusion_reject_immutable_mutation()")
 

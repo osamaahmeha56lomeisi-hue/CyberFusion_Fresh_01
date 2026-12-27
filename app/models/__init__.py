@@ -1,16 +1,17 @@
 """SQLAlchemy models."""
+
 from app.models.entities import (  # noqa: F401
     Assessment,
     AssessmentConfig,
     AuditEvent,
-    ExecutionManifest,
     Base,
+    ExecutionManifest,
     Job,
     JobEvent,
     LoginAttemptCounter,
     OutboxEvent,
-    PolicyDecision,
     Permission,
+    PolicyDecision,
     Role,
     RolePermission,
     Scope,

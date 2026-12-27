@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.models import (
     Assessment,
-    AuditEvent,
     ExecutionManifest,
     Job,
     JobEvent,
@@ -50,8 +49,8 @@ def _token_digest(token: str) -> str:
 
 def _utc(value: datetime) -> datetime:
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def verify_manifest_hash(manifest_json: dict[str, Any], expected_hash: str) -> bool:
@@ -62,8 +61,13 @@ def verify_manifest_hash(manifest_json: dict[str, Any], expected_hash: str) -> b
 def _registered_worker(
     db: Session, *, worker_id: str, worker_token: str
 ) -> WorkerRegistration:
+    # Serialize worker authorization with registration revocation/rotation.
+    # The worker role has column-scoped UPDATE permission for its heartbeat fields,
+    # which is sufficient for PostgreSQL row-level SELECT FOR UPDATE.
     registration = db.scalar(
-        select(WorkerRegistration).where(WorkerRegistration.worker_id == worker_id)
+        select(WorkerRegistration)
+        .where(WorkerRegistration.worker_id == worker_id)
+        .with_for_update()
     )
     if registration is None or registration.status != "ACTIVE":
         raise WorkerAuthorizationError("Worker is not registered or has been revoked")
@@ -73,14 +77,17 @@ def _registered_worker(
 
 
 def _recover_expired_leases(
-    session_factory: sessionmaker[Session], *, worker_id: str, allowed_job_types: set[str]
+    session_factory: sessionmaker[Session], *, worker_id: str, worker_token: str
 ) -> int:
-    """Recover only expired jobs covered by this worker's current registration allowlist."""
-    if not allowed_job_types:
-        return 0
+    """Recover expired jobs only while holding the worker's current authorization lock."""
     now = utcnow()
     recovered = 0
     with session_factory() as db:
+        registration = _registered_worker(db, worker_id=worker_id, worker_token=worker_token)
+        allowed_job_types = set(registration.allowed_job_types).intersection(_ALLOWED_JOB_TYPES)
+        if not allowed_job_types:
+            db.commit()
+            return 0
         statement = (
             select(Job)
             .where(
@@ -112,7 +119,10 @@ def _recover_expired_leases(
             job.lease_token = None
             job.heartbeat_at = now
             job.last_error_code = "WORKER_LEASE_EXPIRED"
-            job.last_error_message = "The previous worker lease expired; its fencing token is no longer valid."
+            job.last_error_message = (
+                "The previous worker lease expired; "
+                "its fencing token is no longer valid."
+            )
             job.updated_at = now
             db.add(JobEvent(
                 job_id=job.id,
@@ -263,7 +273,8 @@ def _prepare_manifest(
         if job.job_type not in allowed_job_types:
             return _quarantine_invalid_job(
                 db, job, worker_id=worker_id, generation=generation,
-                code="WORKER_JOB_TYPE_NOT_ALLOWED", message="The worker registration no longer allows this job type.",
+                code="WORKER_JOB_TYPE_NOT_ALLOWED",
+                    message="The worker registration no longer allows this job type.",
             )
         if (
             job.status != "RUNNING"
@@ -273,9 +284,14 @@ def _prepare_manifest(
             or job.locked_until is None
             or _utc(job.locked_until) <= now
         ):
-            raise WorkerLeaseError("Worker lease is missing, expired, or fenced by a newer claim")
+            raise WorkerLeaseError(
+                "Worker lease is missing, expired, or fenced by a newer claim"
+            )
 
-        if job.job_type not in _ALLOWED_JOB_TYPES or job.payload.get("handler") not in _ALLOWED_HANDLERS:
+        if (
+            job.job_type not in _ALLOWED_JOB_TYPES
+            or job.payload.get("handler") not in _ALLOWED_HANDLERS
+        ):
             job.status = "NEEDS_REVIEW"
             job.last_error_code = "UNSUPPORTED_JOB_HANDLER"
             job.last_error_message = "Job type or handler is not registered in this gate."
@@ -293,24 +309,38 @@ def _prepare_manifest(
                 actor_type="SERVICE", resource_type="JOB", resource_id=job.id,
                 metadata={"worker_id": worker_id, "job_type": job.job_type})
             db.commit()
-            return {"status": "NEEDS_REVIEW", "job_id": str(job.id), "reason": "UNSUPPORTED_JOB_HANDLER"}
+            return {"status": "NEEDS_REVIEW", "job_id": str(job.id),
+                "reason": "UNSUPPORTED_JOB_HANDLER"}
 
         assessment = db.scalar(select(Assessment).where(Assessment.id == job.assessment_id))
-        if assessment is None or assessment.status != "QUEUED" or assessment.scope_snapshot_id is None:
+        if (
+            assessment is None
+            or assessment.status != "QUEUED"
+            or assessment.scope_snapshot_id is None
+        ):
             return _quarantine_invalid_job(
                 db, job, worker_id=worker_id, generation=generation,
-                code="ASSESSMENT_STATE_INVALID", message="Assessment must remain QUEUED with a snapshot.",
+                code="ASSESSMENT_STATE_INVALID",
+                    message="Assessment must remain QUEUED with a snapshot.",
             )
 
         scope = db.scalar(select(Scope).where(Scope.id == assessment.scope_id))
-        snapshot = db.scalar(select(ScopeSnapshot).where(ScopeSnapshot.id == assessment.scope_snapshot_id))
+        snapshot = db.scalar(
+            select(ScopeSnapshot).where(
+                ScopeSnapshot.id == assessment.scope_snapshot_id
+            )
+        )
         if scope is None or snapshot is None:
             return _quarantine_invalid_job(
                 db, job, worker_id=worker_id, generation=generation,
                 code="SCOPE_SNAPSHOT_MISSING", message="Scope or approved snapshot is missing.",
             )
         valid, errors = verify_snapshot(scope, snapshot)
-        if not valid or snapshot.id != assessment.scope_snapshot_id or job.payload.get("scope_snapshot_id") != str(snapshot.id):
+        if (
+            not valid
+            or snapshot.id != assessment.scope_snapshot_id
+            or job.payload.get("scope_snapshot_id") != str(snapshot.id)
+        ):
             return _quarantine_invalid_job(
                 db, job, worker_id=worker_id, generation=generation,
                 code="SCOPE_SNAPSHOT_INVALID", message="Approved scope snapshot validation failed.",
@@ -365,6 +395,22 @@ def _prepare_manifest(
                 "sandbox_required_before_execution": True,
             },
         }
+        # Re-check lease ownership immediately before persisting the manifest.
+        # The job row remains locked throughout this transaction, preventing a
+        # concurrent claimant from replacing the fencing generation.
+        finalize_now = utcnow()
+        if (
+            job.status != "RUNNING"
+            or job.locked_by != worker_id
+            or job.lease_token != lease_token
+            or job.lease_generation != generation
+            or job.locked_until is None
+            or _utc(job.locked_until) <= finalize_now
+        ):
+            raise WorkerLeaseError(
+                "Worker lease expired or was fenced before manifest finalization"
+            )
+
         manifest_hash = hashlib.sha256(_canonical_json(manifest_json).encode("utf-8")).hexdigest()
         manifest = ExecutionManifest(
             job_id=job.id,
@@ -408,7 +454,8 @@ def _prepare_manifest(
             event_type="JOB_MANIFEST_PREPARED",
             aggregate_type="JOB",
             aggregate_id=job.id,
-            payload={"job_id": str(job.id), "manifest_id": str(manifest.id), "manifest_hash": manifest_hash},
+            payload={"job_id": str(job.id), "manifest_id": str(manifest.id),
+                "manifest_hash": manifest_hash},
             status="PENDING",
         ))
         registration.last_seen_at = now
@@ -459,7 +506,8 @@ def _quarantine_invalid_job(
     db.add(JobEvent(
         job_id=job.id, previous_status="RUNNING", new_status="NEEDS_REVIEW",
         actor_type="SERVICE", actor_id=worker_id, message=message,
-        metadata_json={"reason_code": code, "details": details or [], "lease_generation": generation},
+        metadata_json={"reason_code": code, "details": details or [],
+            "lease_generation": generation},
     ))
     record_audit_event(
         db, action="JOB_MANIFEST_REJECTED", result="DENIED", actor_type="SERVICE",
@@ -467,15 +515,8 @@ def _quarantine_invalid_job(
         metadata={"worker_id": worker_id, "reason_code": code, "details": details or []},
     )
     db.commit()
-    return {"status": "NEEDS_REVIEW", "job_id": str(job.id), "reason": code, "manifest_created": False}
-
-
-def _verify_worker_identity(
-    session_factory: sessionmaker[Session], *, worker_id: str, worker_token: str
-) -> set[str]:
-    with session_factory() as db:
-        registration = _registered_worker(db, worker_id=worker_id, worker_token=worker_token)
-        return set(registration.allowed_job_types).intersection(_ALLOWED_JOB_TYPES)
+    return {"status": "NEEDS_REVIEW", "job_id": str(job.id), "reason": code,
+        "manifest_created": False}
 
 
 def run_once(
@@ -496,11 +537,8 @@ def run_once(
     if not 15 <= lease_seconds <= 600:
         raise ValueError("lease_seconds must be between 15 and 600")
 
-    allowed_job_types = _verify_worker_identity(
-        session_factory, worker_id=worker_id, worker_token=worker_token
-    )
     _recover_expired_leases(
-        session_factory, worker_id=worker_id, allowed_job_types=allowed_job_types
+        session_factory, worker_id=worker_id, worker_token=worker_token
     )
     claim = _claim_one(
         session_factory, worker_id=worker_id, worker_token=worker_token,

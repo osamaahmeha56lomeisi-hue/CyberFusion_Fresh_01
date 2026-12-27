@@ -1,7 +1,12 @@
+param(
+    [string]$BaseUrl = 'http://127.0.0.1:18080',
+    [string]$OwnerUsername = 'osama_alomaisi',
+    [string]$JobId = '',
+    [string]$ManifestId = ''
+)
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$BaseUrl = 'http://127.0.0.1:18080'
-$OwnerUsername = 'osama_alomaisi'
 
 function Connect-CF {
     param([string]$Username)
@@ -29,9 +34,13 @@ $found = $null
 foreach ($assessment in $assessments) {
     $jobs = @(Invoke-RestMethod -Uri "$BaseUrl/api/v1/assessments/$($assessment.id)/jobs" -Method GET -WebSession $identity.Session)
     foreach ($job in $jobs) {
+        if ($JobId -and [string]$job.id -ne $JobId) { continue }
         if ($job.job_type -eq 'INTERNAL_NOOP' -and $job.status -eq 'NEEDS_REVIEW') {
             $manifests = @(Invoke-RestMethod -Uri "$BaseUrl/api/v1/assessments/$($assessment.id)/manifests" -Method GET -WebSession $identity.Session)
-            $manifest = $manifests | Where-Object { $_.job_id -eq $job.id } | Select-Object -First 1
+            $manifest = $manifests | Where-Object {
+                $_.job_id -eq $job.id -and
+                (-not $ManifestId -or [string]$_.id -eq $ManifestId)
+            } | Select-Object -First 1
             if ($manifest) { $found = [PSCustomObject]@{ Assessment = $assessment; Job = $job; Manifest = $manifest }; break }
         }
     }
@@ -49,7 +58,7 @@ Write-Host 'PASS: Job moved to NEEDS_REVIEW after manifest preparation.' -Foregr
 Write-Host 'PASS: Manifest hash verified by the API.' -ForegroundColor Green
 Write-Host 'PASS: Manifest is bound to the approved scope snapshot.' -ForegroundColor Green
 Write-Host 'PASS: Tool execution remains disabled.' -ForegroundColor Green
-Write-Host 'PASS: External network access remains disabled.' -ForegroundColor Green
+Write-Host 'PASS: Manifest records external network access as disabled; OS/network egress enforcement is deferred to Gate 5.4.' -ForegroundColor Green
 Write-Host "Assessment ID: $($found.Assessment.id)"
 Write-Host "Job ID: $($found.Job.id)"
 Write-Host "Manifest ID: $($m.id)"

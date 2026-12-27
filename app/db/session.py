@@ -1,5 +1,5 @@
-from functools import lru_cache
 from collections.abc import Generator
+from functools import lru_cache
 
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
@@ -29,7 +29,7 @@ def get_session_factory(settings: Settings | None = None) -> sessionmaker[Sessio
     )
 
 
-def get_db() -> Generator[Session, None, None]:
+def get_db() -> Generator[Session]:
     factory = get_session_factory()
     with factory() as session:
         yield session

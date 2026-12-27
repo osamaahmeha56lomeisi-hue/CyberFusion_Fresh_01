@@ -24,8 +24,10 @@ def create_app(
         title=active_settings.app_name,
         version="0.1.0",
         description=(
-            "CyberFusion Gate 5.1 foundation with Gate 5.2.1 policy enforcement and Gate 5.2.2 assessment lifecycle and PostgreSQL-backed job persistence. "
-            "No worker execution, security tool execution, or external scanning is enabled in this release."
+            "CyberFusion Gate 5.1 foundation with Gate 5.2.1 policy enforcement and "
+            "Gate 5.2.2 assessment lifecycle and PostgreSQL-backed job persistence. "
+            "No worker execution, security tool execution, or external scanning "
+            "is enabled in this release."
         ),
         docs_url="/docs" if active_settings.app_env != "production" else None,
         redoc_url="/redoc" if active_settings.app_env != "production" else None,
@@ -33,7 +35,7 @@ def create_app(
     application.state.settings = active_settings
 
     if session_factory is not None:
-        def override_get_db() -> Generator[Session, None, None]:
+        def override_get_db() -> Generator[Session]:
             with session_factory() as db:
                 yield db
 
@@ -55,7 +57,9 @@ def create_app(
         response.headers["Cache-Control"] = "no-store"
         if active_settings.app_env == "production":
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-            response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; frame-ancestors 'none'"
+            )
         return response
 
     @application.exception_handler(ScopeBusinessError)
@@ -98,7 +102,8 @@ def create_app(
     @application.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):
         safe_errors = [
-            {"location": list(item.get("loc", ())), "type": item.get("type"), "message": item.get("msg")}
+            {"location": list(item.get("loc", ())), "type": item.get("type"),
+                "message": item.get("msg")}
             for item in exc.errors()
         ]
         return JSONResponse(

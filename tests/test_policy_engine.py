@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -292,7 +292,7 @@ def test_worker_claim_and_internal_execution_are_fail_closed_without_registry_an
             resource_status="QUEUED",
             job_id="job-1",
             job_type="INTERNAL_NOOP",
-            job_lease_expires_at=datetime.now(timezone.utc) + timedelta(minutes=1),
+            job_lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
         )
     )
     assert claim_allowed.effect is DecisionEffect.ALLOW
@@ -316,7 +316,7 @@ def test_worker_claim_and_internal_execution_are_fail_closed_without_registry_an
         job_id="job-1",
         job_type="INTERNAL_NOOP",
         job_lease_owner="worker-1",
-        job_lease_expires_at=datetime.now(timezone.utc) + timedelta(minutes=1),
+        job_lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
         job_fencing_token=7,
         presented_fencing_token=7,
         handler_name="internal.noop",
@@ -392,7 +392,7 @@ def test_worker_execution_requires_running_assessment_and_job_binding() -> None:
         job_id="job-1",
         job_type="INTERNAL_NOOP",
         job_lease_owner="worker-1",
-        job_lease_expires_at=datetime.now(timezone.utc) + timedelta(minutes=1),
+        job_lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
         job_fencing_token=4,
         presented_fencing_token=4,
         handler_name="internal.noop",
@@ -422,7 +422,7 @@ def test_worker_execution_rejects_expired_or_naive_lease() -> None:
         job_id="job-1",
         job_type="INTERNAL_NOOP",
         job_lease_owner="worker-1",
-        job_lease_expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+        job_lease_expires_at=datetime.now(UTC) - timedelta(seconds=1),
         job_fencing_token=1,
         presented_fencing_token=1,
         handler_name="internal.noop",

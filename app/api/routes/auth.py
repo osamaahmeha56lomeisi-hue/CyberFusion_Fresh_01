@@ -1,14 +1,19 @@
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import Principal, get_principal, require_csrf
 from app.core.config import Settings
 from app.db.session import get_db
 from app.models import User
-from app.schemas.auth import CurrentUserResponse, LoginRequest, LoginResponse, MessageResponse, UserPublic
+from app.schemas.auth import (
+    CurrentUserResponse,
+    LoginRequest,
+    LoginResponse,
+    MessageResponse,
+    UserPublic,
+)
 from app.services.audit import record_audit_event
 from app.services.auth import (
     authenticate_and_create_session,
@@ -62,7 +67,8 @@ def _public_user(user: User) -> UserPublic:
 
 
 @router.post("/login", response_model=LoginResponse)
-def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, request: Request, response: Response,
+    db: Session = Depends(get_db)):
     settings: Settings = request.app.state.settings
     client_ip = request.client.host if request.client else "unknown"
     if not _is_same_origin_login(request):

@@ -43,7 +43,8 @@ def test_assessment_owner_can_read_verified_manifest_metadata(client, session_fa
             "targets": [],
         }
         snapshot_hash = hashlib.sha256(
-            json.dumps(snapshot_json, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            json.dumps(snapshot_json, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False).encode("utf-8")
         ).hexdigest()
         snapshot = ScopeSnapshot(
             id=snapshot_id, scope_id=scope_id, scope_version=1, policy_version="policy-v1",
@@ -52,7 +53,8 @@ def test_assessment_owner_can_read_verified_manifest_metadata(client, session_fa
         )
         assessment = Assessment(
             id=assessment_id, scope_id=scope_id, scope_snapshot_id=snapshot_id,
-            created_by=user.id, objective="Review a prepared internal manifest through the owner API.",
+            created_by=user.id,
+                objective="Review a prepared internal manifest through the owner API.",
             status="QUEUED", version=1, created_at=now,
         )
         manifest_json = {
@@ -60,7 +62,8 @@ def test_assessment_owner_can_read_verified_manifest_metadata(client, session_fa
             "execution": {"tool_execution_enabled": False, "external_network_access": False},
         }
         manifest_hash = hashlib.sha256(
-            json.dumps(manifest_json, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            json.dumps(manifest_json, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False).encode("utf-8")
         ).hexdigest()
         manifest = ExecutionManifest(
             job_id=job_id, attempt=1, assessment_id=assessment_id, scope_snapshot_id=snapshot_id,

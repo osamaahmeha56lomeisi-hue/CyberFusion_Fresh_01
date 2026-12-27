@@ -1,8 +1,18 @@
-from sqlalchemy import select
 from uuid import UUID
 
+from sqlalchemy import select
+
 from app.core.crypto import hash_password
-from app.models import Assessment, AuditEvent, Job, JobEvent, OutboxEvent, PolicyDecision, Role, User
+from app.models import (
+    Assessment,
+    AuditEvent,
+    Job,
+    JobEvent,
+    OutboxEvent,
+    PolicyDecision,
+    Role,
+    User,
+)
 from app.security.rbac import seed_rbac
 
 
@@ -36,7 +46,10 @@ def _approved_scope(client, session_factory) -> str:
     scope_id = created.json()["id"]
     client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": analyst_csrf})
     admin_csrf = _login(client, "assess_admin")
-    activated = client.post(f"/api/v1/scopes/{scope_id}/activate", headers={"X-CSRF-Token": admin_csrf})
+    activated = client.post(
+        f"/api/v1/scopes/{scope_id}/activate",
+        headers={"X-CSRF-Token": admin_csrf},
+    )
     assert activated.status_code == 200, activated.text
     client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": admin_csrf})
     return scope_id
@@ -97,8 +110,16 @@ def test_assessment_lifecycle_and_internal_queue(client, session_factory):
         assert len(db.scalars(select(Job).where(Job.assessment_id == row.id)).all()) == 1
         assert len(db.scalars(select(JobEvent)).all()) == 1
         assert len(db.scalars(select(OutboxEvent)).all()) == 1
-        assert db.scalar(select(PolicyDecision).where(PolicyDecision.action == "job.enqueue")) is not None
-        assert db.scalar(select(AuditEvent).where(AuditEvent.action == "ASSESSMENT_JOB_ENQUEUED")) is not None
+        assert (
+            db.scalar(select(PolicyDecision).where(PolicyDecision.action == "job.enqueue"))
+            is not None
+        )
+        assert (
+            db.scalar(
+                select(AuditEvent).where(AuditEvent.action == "ASSESSMENT_JOB_ENQUEUED")
+            )
+            is not None
+        )
 
 
 def test_assessment_approval_requires_another_user(client, session_factory):
@@ -145,4 +166,6 @@ def test_assessment_requires_active_approved_scope(client, session_factory):
         "objective": "This must fail because scope is only a draft.",
     }, headers={"X-CSRF-Token": csrf})
     assert response.status_code == 409
-    assert response.json()["error"]["details"] == {} or response.json()["error"]["code"] == "REQUEST_REJECTED"
+    assert response.json()["error"]["details"] == {} or (
+        response.json()["error"]["code"] == "REQUEST_REJECTED"
+    )

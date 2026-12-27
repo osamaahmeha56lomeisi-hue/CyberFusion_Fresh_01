@@ -97,7 +97,10 @@ def canonicalize_target(
         or any(ord(char) < 32 for char in raw)
         or any(char.isspace() for char in raw)
     ):
-        raise TargetValidationError("Target is empty, too long, or contains whitespace/control characters")
+        raise TargetValidationError(
+            "Target is empty, too long, or contains "
+            "whitespace/control characters"
+        )
 
     if target_type == "IP":
         try:
@@ -122,7 +125,9 @@ def canonicalize_target(
         if parsed.scheme.lower() not in {"http", "https"}:
             raise TargetValidationError("Only http and https URL schemes are supported")
         if not parsed.hostname or parsed.username is not None or parsed.password is not None:
-            raise TargetValidationError("URL must contain a host and must not contain user information")
+            raise TargetValidationError(
+                "URL must contain a host and must not contain user information"
+            )
         if parsed.fragment:
             raise TargetValidationError("URL fragments are not permitted in scope targets")
         if parsed.query:

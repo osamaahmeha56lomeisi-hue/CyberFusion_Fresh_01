@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -38,7 +38,8 @@ def create_scope(
     valid_until: datetime | None,
 ) -> Scope:
     if valid_from and valid_until and valid_from >= valid_until:
-        raise ScopeBusinessError("INVALID_VALIDITY_WINDOW", "valid_from must be earlier than valid_until")
+        raise ScopeBusinessError("INVALID_VALIDITY_WINDOW",
+            "valid_from must be earlier than valid_until")
     if not targets:
         raise ScopeBusinessError("SCOPE_REQUIRES_TARGETS", "At least one target is required")
 
@@ -66,7 +67,8 @@ def create_scope(
             raise ScopeBusinessError("INVALID_SCOPE_TARGET", str(exc)) from exc
         uniqueness_key = canonical.canonical
         if uniqueness_key in seen:
-            raise ScopeBusinessError("DUPLICATE_SCOPE_TARGET", f"Duplicate target: {canonical.canonical}")
+            raise ScopeBusinessError("DUPLICATE_SCOPE_TARGET",
+                f"Duplicate target: {canonical.canonical}")
         seen.add(uniqueness_key)
         db.add(
             ScopeTarget(
@@ -86,11 +88,12 @@ def create_scope(
 
 def validate_scope(scope: Scope) -> list[dict[str, str]]:
     errors: list[dict[str, str]] = []
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if scope.status == "REVOKED":
         errors.append({"code": "SCOPE_REVOKED", "message": "Scope has been revoked"})
     if scope.valid_from and _as_utc(scope.valid_from) > now:
-        errors.append({"code": "SCOPE_NOT_YET_VALID", "message": "Scope validity window has not started"})
+        errors.append({"code": "SCOPE_NOT_YET_VALID",
+            "message": "Scope validity window has not started"})
     if scope.valid_until and _as_utc(scope.valid_until) <= now:
         errors.append({"code": "SCOPE_EXPIRED", "message": "Scope validity window has expired"})
     if not scope.targets:
@@ -134,7 +137,8 @@ def activate_scope(db: Session, scope: Scope, *, approved_by: UUID) -> ScopeSnap
             "target_type": item.target_type,
             "constraints": item.constraints_json,
         }
-        for item in sorted(scope.targets, key=lambda item: (item.target_type, item.canonical_target))
+        for item in sorted(scope.targets, key=lambda item: (item.target_type,
+            item.canonical_target))
     ]
     snapshot_body: dict[str, Any] = {
         "scope_id": str(scope.id),
@@ -144,9 +148,10 @@ def activate_scope(db: Session, scope: Scope, *, approved_by: UUID) -> ScopeSnap
         "valid_until": scope.valid_until.isoformat() if scope.valid_until else None,
         "targets": target_payload,
     }
-    serialized = json.dumps(snapshot_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    serialized = json.dumps(snapshot_body, sort_keys=True, separators=(",", ":"),
+        ensure_ascii=False)
     digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
 
     snapshot = ScopeSnapshot(
         scope_id=scope.id,
@@ -184,7 +189,7 @@ def revoke_scope(scope: Scope) -> None:
 
 
 def check_target_membership(scope: Scope, requested_value: str) -> tuple[bool, list[str]]:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if scope.status != "ACTIVE":
         return False, ["SCOPE_NOT_ACTIVE"]
     if scope.valid_from and _as_utc(scope.valid_from) > now:
@@ -209,5 +214,5 @@ def check_target_membership(scope: Scope, requested_value: str) -> tuple[bool, l
 
 def _as_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)

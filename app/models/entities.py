@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
     Integer,
-    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -22,7 +22,7 @@ from app.db.base import Base
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class RolePermission(Base):
@@ -72,10 +72,12 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(100), unique=True, nullable=False, index=True)
     email: Mapped[str | None] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
-    role_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("roles.id"), nullable=False)
+    role_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("roles.id"),
+        nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="ACTIVE")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+        onupdate=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     role: Mapped[Role] = relationship(back_populates="users", lazy="joined")
@@ -109,7 +111,8 @@ class Scope(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    owner_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    owner_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"),
+        nullable=False)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="DRAFT")
@@ -117,7 +120,8 @@ class Scope(Base):
     valid_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+        onupdate=utcnow)
 
     targets: Mapped[list[ScopeTarget]] = relationship(
         back_populates="scope", cascade="all, delete-orphan", lazy="selectin"
@@ -129,7 +133,8 @@ class ScopeTarget(Base):
     __tablename__ = "scope_targets"
     __table_args__ = (
         UniqueConstraint("scope_id", "canonical_target", name="uq_scope_target_canonical"),
-        CheckConstraint("target_type IN ('IP','CIDR','HOSTNAME','DOMAIN','URL')", name="scope_target_type"),
+        CheckConstraint("target_type IN ('IP','CIDR','HOSTNAME','DOMAIN','URL')",
+            name="scope_target_type"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -153,12 +158,14 @@ class ScopeSnapshot(Base):
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    scope_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("scopes.id"), nullable=False)
+    scope_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("scopes.id"),
+        nullable=False)
     scope_version: Mapped[int] = mapped_column(Integer, nullable=False)
     policy_version: Mapped[str] = mapped_column(String(50), nullable=False)
     snapshot_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
     snapshot_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
-    approved_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    approved_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"),
+        nullable=False)
     approved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -171,7 +178,8 @@ class ScopeSnapshot(Base):
 class ScopeSnapshotTarget(Base):
     __tablename__ = "scope_snapshot_targets"
     __table_args__ = (
-        CheckConstraint("target_type IN ('IP','CIDR','HOSTNAME','DOMAIN','URL')", name="snapshot_target_type"),
+        CheckConstraint("target_type IN ('IP','CIDR','HOSTNAME','DOMAIN','URL')",
+            name="snapshot_target_type"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -190,7 +198,8 @@ class AuditEvent(Base):
     __tablename__ = "audit_events"
     __table_args__ = (
         Index("ix_audit_resource", "resource_type", "resource_id"),
-        CheckConstraint("actor_type IN ('USER','SERVICE','SYSTEM','ANONYMOUS')", name="audit_actor_type"),
+        CheckConstraint("actor_type IN ('USER','SERVICE','SYSTEM','ANONYMOUS')",
+            name="audit_actor_type"),
         CheckConstraint("result IN ('SUCCESS','DENIED','FAILED','PARTIAL')", name="audit_result"),
     )
 
@@ -204,26 +213,31 @@ class AuditEvent(Base):
     ip_address: Mapped[str | None] = mapped_column(String(64))
     request_id: Mapped[str | None] = mapped_column(String(100))
     correlation_id: Mapped[str | None] = mapped_column(String(100))
-    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, nullable=False,
+        default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+        index=True)
 
 
 class Assessment(Base):
     __tablename__ = "assessments"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('DRAFT','VALIDATED','APPROVED','QUEUED','RUNNING','ANALYZING','REVIEW','COMPLETED','PARTIAL','FAILED','CANCELLED')",
+            "status IN ('DRAFT','VALIDATED','APPROVED','QUEUED','RUNNING',"
+            "'ANALYZING','REVIEW','COMPLETED','PARTIAL','FAILED','CANCELLED')",
             name="assessment_status",
         ),
         CheckConstraint("version >= 1", name="assessment_version_positive"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    scope_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("scopes.id"), nullable=False)
+    scope_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("scopes.id"),
+        nullable=False)
     scope_snapshot_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("scope_snapshots.id"), nullable=True
     )
-    created_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id"),
+        nullable=False)
     objective: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="DRAFT")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
@@ -239,7 +253,8 @@ class AssessmentConfig(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     assessment_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False, unique=True
+        Uuid(as_uuid=True), ForeignKey("assessments.id", ondelete="CASCADE"), nullable=False,
+            unique=True
     )
     planner_version: Mapped[str | None] = mapped_column(String(50))
     policy_version: Mapped[str | None] = mapped_column(String(50))
@@ -251,7 +266,8 @@ class Job(Base):
     __tablename__ = "jobs"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('PENDING','QUEUED','RUNNING','RETRY_WAIT','SUCCEEDED','FAILED','CANCEL_REQUESTED','CANCELLED','EXPIRED','NEEDS_REVIEW')",
+            "status IN ('PENDING','QUEUED','RUNNING','RETRY_WAIT','SUCCEEDED',"
+            "'FAILED','CANCEL_REQUESTED','CANCELLED','EXPIRED','NEEDS_REVIEW')",
             name="job_status",
         ),
         CheckConstraint("attempt >= 0 AND max_attempts >= 1", name="job_attempt_bounds"),
@@ -276,12 +292,14 @@ class Job(Base):
     locked_by: Mapped[str | None] = mapped_column(String(150))
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    lease_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    lease_generation: Mapped[int] = mapped_column(Integer, nullable=False, default=0,
+        server_default="0")
     lease_token: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     last_error_code: Mapped[str | None] = mapped_column(String(100))
     last_error_message: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+        onupdate=utcnow)
 
 
 class JobEvent(Base):
@@ -294,8 +312,10 @@ class JobEvent(Base):
     actor_type: Mapped[str] = mapped_column(String(30), nullable=False)
     actor_id: Mapped[str | None] = mapped_column(String(150))
     message: Mapped[str | None] = mapped_column(Text)
-    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, nullable=False, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, nullable=False,
+        default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+        index=True)
 
 
 class OutboxEvent(Base):
@@ -324,7 +344,8 @@ class WorkerRegistration(Base):
     allowed_job_types: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="ACTIVE")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+        onupdate=utcnow)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -334,15 +355,19 @@ class ExecutionManifest(Base):
         UniqueConstraint("job_id", "attempt", name="uq_execution_manifest_job_attempt"),
         CheckConstraint("attempt >= 1", name="execution_manifest_attempt_positive"),
         CheckConstraint("length(manifest_hash) = 64", name="execution_manifest_hash_length"),
-        CheckConstraint("lease_generation >= 1", name="execution_manifest_lease_generation_positive"),
+        CheckConstraint("lease_generation >= 1",
+            name="execution_manifest_lease_generation_positive"),
         Index("ix_execution_manifests_assessment_created", "assessment_id", "created_at"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
-    job_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("jobs.id", ondelete="RESTRICT"), nullable=False)
+    job_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("jobs.id",
+        ondelete="RESTRICT"), nullable=False)
     attempt: Mapped[int] = mapped_column(Integer, nullable=False)
-    assessment_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("assessments.id", ondelete="RESTRICT"), nullable=False)
-    scope_snapshot_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("scope_snapshots.id", ondelete="RESTRICT"), nullable=False)
+    assessment_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("assessments.id",
+        ondelete="RESTRICT"), nullable=False)
+    scope_snapshot_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True),
+        ForeignKey("scope_snapshots.id", ondelete="RESTRICT"), nullable=False)
     worker_id: Mapped[str] = mapped_column(String(150), nullable=False)
     lease_generation: Mapped[int] = mapped_column(Integer, nullable=False)
     manifest_version: Mapped[str] = mapped_column(String(50), nullable=False)
@@ -361,7 +386,8 @@ class PolicyDecision(Base):
     __tablename__ = "policy_decisions"
     __table_args__ = (
         CheckConstraint("effect IN ('ALLOW','DENY')", name="policy_decision_effect"),
-        CheckConstraint("principal_type IN ('USER','SERVICE','SYSTEM','ANONYMOUS')", name="policy_principal_type"),
+        CheckConstraint("principal_type IN ('USER','SERVICE','SYSTEM','ANONYMOUS')",
+            name="policy_principal_type"),
         CheckConstraint(
             "reason_code IN ("
             "'POLICY_SATISFIED','AUTHENTICATION_REQUIRED','PRINCIPAL_DISABLED',"
@@ -373,7 +399,8 @@ class PolicyDecision(Base):
             ")",
             name="policy_decision_reason_code",
         ),
-        Index("ix_policy_decisions_principal_time", "principal_type", "principal_id", "evaluated_at"),
+        Index("ix_policy_decisions_principal_time", "principal_type", "principal_id",
+            "evaluated_at"),
         Index("ix_policy_decisions_resource_time", "resource_type", "resource_id", "evaluated_at"),
         Index("ix_policy_decisions_assessment_time", "assessment_id", "evaluated_at"),
         Index("ix_policy_decisions_job_time", "job_id", "evaluated_at"),
@@ -396,8 +423,10 @@ class PolicyDecision(Base):
     reason_code: Mapped[str] = mapped_column(String(100), nullable=False)
     request_id: Mapped[str | None] = mapped_column(String(100))
     correlation_id: Mapped[str | None] = mapped_column(String(100))
-    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, nullable=False, default=dict)
-    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, nullable=False,
+        default=dict)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
+        nullable=False)
 
 
 class LoginAttemptCounter(Base):

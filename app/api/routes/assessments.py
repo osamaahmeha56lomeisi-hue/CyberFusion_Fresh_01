@@ -8,7 +8,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.deps import Principal, require_any_permissions, require_csrf, require_permissions
+from app.api.deps import (
+    Principal,
+    require_any_permissions,
+    require_csrf,
+    require_permissions,
+)
 from app.db.session import get_db
 from app.models import (
     Assessment, ExecutionManifest, Job, JobEvent, OutboxEvent,

@@ -98,7 +98,8 @@ def create_app(
     @application.exception_handler(RequestValidationError)
     async def validation_error_handler(request: Request, exc: RequestValidationError):
         safe_errors = [
-            {"location": list(item.get("loc", ())), "type": item.get("type"), "message": item.get("msg")}
+            {"location": list(item.get("loc", ())), "type": item.get("type"),
+                "message": item.get("msg")}
             for item in exc.errors()
         ]
         return JSONResponse(

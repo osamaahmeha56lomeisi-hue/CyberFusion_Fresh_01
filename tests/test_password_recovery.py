@@ -57,19 +57,19 @@ def _create_account(session_factory, username: str, role_name: str, status: str 
 
 def test_reset_active_admin_hashes_password_revokes_sessions_and_audits(session_factory):
     user_id = _create_account(session_factory, "resetadmin", "ADMIN")
-    new_secret = "new-secure-admin-password-2026"
+    replacement_value = "new-secure-admin-password-2026"
 
     with session_factory() as db:
-        revoked_count = reset_active_admin_password(db, "resetadmin", new_secret)
+        revoked_count = reset_active_admin_password(db, "resetadmin", replacement_value)
         db.commit()
 
     assert revoked_count == 2
     with session_factory() as db:
         user = db.get(User, user_id)
         assert user is not None
-        assert user.password_hash != new_secret
+        assert user.password_hash != replacement_value
         assert user.password_hash.startswith("$argon2id$")
-        assert verify_password(new_secret, user.password_hash)
+        assert verify_password(replacement_value, user.password_hash)
         sessions = db.scalars(select(UserSession).where(UserSession.user_id == user_id)).all()
         assert len(sessions) == 2
         assert all(item.revoked_at is not None for item in sessions)
@@ -81,7 +81,7 @@ def test_reset_active_admin_hashes_password_revokes_sessions_and_audits(session_
         serialized = str(event.metadata_json)
         assert "local_cli_break_glass" in serialized
         assert "sessions_revoked" in serialized
-        assert new_secret not in serialized
+        assert replacement_value not in serialized
         assert user.password_hash not in serialized
         counters = db.scalars(select(LoginAttemptCounter)).all()
         assert len(counters) == 1

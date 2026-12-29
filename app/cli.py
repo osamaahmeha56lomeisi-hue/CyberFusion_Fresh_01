@@ -4,15 +4,17 @@ import argparse
 import getpass
 import hashlib
 import re
+from datetime import UTC, datetime
 
-from sqlalchemy import create_engine, select, text
+from sqlalchemy import create_engine, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.crypto import hash_password
 from app.db.session import get_session_factory
-from app.models import Role, User, WorkerRegistration, utcnow
+from app.models import Role, User, UserSession, WorkerRegistration, utcnow
 from app.security.rbac import seed_rbac
+from app.services.audit import record_audit_event
 
 
 def _normalized_username(value: str) -> str:
@@ -75,6 +77,69 @@ def command_create_admin() -> None:
     print(f"Administrator '{username}' created. No default password was used.")
 
 
+def command_reset_admin_password() -> None:
+    """Perform a local break-glass reset for an existing ACTIVE ADMIN account.
+
+    This command is intentionally unavailable through the HTTP API. It uses the
+    runtime application DB role, changes only the password hash, revokes that
+    user's sessions, and records an append-only audit event in one transaction.
+    Login throttling is deliberately not cleared; its normal cooldown remains.
+    """
+    settings = get_settings()
+    factory = get_session_factory(settings)
+    username = _normalized_username(input("Existing administrator username: "))
+    password = getpass.getpass("New password (minimum 14 characters): ")
+    confirmation = getpass.getpass("Confirm new password: ")
+    if len(password) < 14:
+        raise SystemExit("Password must contain at least 14 characters.")
+    if password != confirmation:
+        raise SystemExit("Passwords do not match.")
+
+    with factory() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            raise SystemExit("Refusing password recovery outside the PostgreSQL runtime database.")
+        db_role = db.execute(text("SELECT current_user")).scalar_one()
+        if db_role != "cf_app":
+            raise SystemExit("Refusing password recovery unless connected as the cf_app runtime role.")
+
+        user = db.scalar(
+            select(User).join(User.role).where(
+                User.username == username,
+                Role.name == "ADMIN",
+                User.status == "ACTIVE",
+            )
+        )
+        if user is None:
+            raise SystemExit("No ACTIVE ADMIN account matches that username; no changes were made.")
+
+        now = datetime.now(UTC)
+        user.password_hash = hash_password(password)
+        user.updated_at = now
+        revoked = db.execute(
+            update(UserSession)
+            .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        record_audit_event(
+            db,
+            action="AUTH_PASSWORD_RESET",
+            result="SUCCESS",
+            actor_type="SYSTEM",
+            resource_type="USER",
+            resource_id=user.id,
+            metadata={
+                "method": "local_cli_break_glass",
+                "sessions_revoked": revoked.rowcount or 0,
+            },
+        )
+        db.commit()
+
+    print(
+        f"Password reset completed for ACTIVE administrator '{username}'. "
+        "Existing sessions were revoked; login throttling was not changed."
+    )
+
+
 def command_grant_runtime_permissions() -> None:
     """Grant least-privilege table access to the non-owner cf_app role.
 
@@ -119,7 +184,6 @@ def command_grant_runtime_permissions() -> None:
             connection.exec_driver_sql(statement)
     engine.dispose()
     print("Least-privilege grants applied to cf_app.")
-
 
 
 def _migration_engine_and_assert():
@@ -216,13 +280,24 @@ def command_register_worker() -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="cyberfusion")
-    parser.add_argument("command", choices=["seed-rbac", "create-admin",
-        "grant-runtime-permissions", "ensure-worker-role-grants", "register-worker"])
+    parser.add_argument(
+        "command",
+        choices=[
+            "seed-rbac",
+            "create-admin",
+            "reset-admin-password",
+            "grant-runtime-permissions",
+            "ensure-worker-role-grants",
+            "register-worker",
+        ],
+    )
     args = parser.parse_args()
     if args.command == "seed-rbac":
         command_seed_rbac()
     elif args.command == "create-admin":
         command_create_admin()
+    elif args.command == "reset-admin-password":
+        command_reset_admin_password()
     elif args.command == "grant-runtime-permissions":
         command_grant_runtime_permissions()
     elif args.command == "ensure-worker-role-grants":

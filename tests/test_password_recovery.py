@@ -105,7 +105,10 @@ def test_reset_rejects_non_admin_or_disabled_accounts(
             reset_active_admin_password(db, username, "new-secure-admin-password-2026")
         db.rollback()
     with session_factory() as db:
-        assert db.scalar(select(AuditEvent).where(AuditEvent.action == "AUTH_PASSWORD_RESET")) is None
+        event = db.scalar(
+            select(AuditEvent).where(AuditEvent.action == "AUTH_PASSWORD_RESET")
+        )
+        assert event is None
 
 
 def test_reset_rejects_missing_account(session_factory):

@@ -15,6 +15,7 @@ from app.db.session import get_session_factory
 from app.models import Role, User, UserSession, WorkerRegistration, utcnow
 from app.security.rbac import seed_rbac
 from app.services.audit import record_audit_event
+from app.services.password_recovery import reset_active_admin_password
 
 
 def _normalized_username(value: str) -> str:
@@ -102,43 +103,17 @@ def command_reset_admin_password() -> None:
         if db_role != "cf_app":
             raise SystemExit("Refusing password recovery unless connected as the cf_app runtime role.")
 
-        user = db.scalar(
-            select(User).join(User.role).where(
-                User.username == username,
-                Role.name == "ADMIN",
-                User.status == "ACTIVE",
-            )
-        )
-        if user is None:
-            raise SystemExit("No ACTIVE ADMIN account matches that username; no changes were made.")
-
-        now = datetime.now(UTC)
-        user.password_hash = hash_password(password)
-        user.updated_at = now
-        revoked = db.execute(
-            update(UserSession)
-            .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
-            .values(revoked_at=now)
-        )
-        record_audit_event(
-            db,
-            action="AUTH_PASSWORD_RESET",
-            result="SUCCESS",
-            actor_type="SYSTEM",
-            resource_type="USER",
-            resource_id=user.id,
-            metadata={
-                "method": "local_cli_break_glass",
-                "sessions_revoked": revoked.rowcount or 0,
-            },
-        )
-        db.commit()
+        try:
+            revoked_count = reset_active_admin_password(db, username, password)
+            db.commit()
+        except ValueError as exc:
+            db.rollback()
+            raise SystemExit(str(exc)) from exc
 
     print(
         f"Password reset completed for ACTIVE administrator '{username}'. "
-        "Existing sessions were revoked; login throttling was not changed."
+        f"{revoked_count} existing session(s) were revoked; login throttling was not changed."
     )
-
 
 def command_grant_runtime_permissions() -> None:
     """Grant least-privilege table access to the non-owner cf_app role.

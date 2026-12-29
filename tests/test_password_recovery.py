@@ -147,4 +147,7 @@ def test_reset_changes_roll_back_atomically_on_failure(session_factory):
         sessions = db.scalars(select(UserSession).where(UserSession.user_id == user_id)).all()
         assert len(sessions) == 2
         assert all(item.revoked_at is None for item in sessions)
-        assert db.scalar(select(AuditEvent).where(AuditEvent.action == "AUTH_PASSWORD_RESET")) is None
+        event = db.scalar(
+            select(AuditEvent).where(AuditEvent.action == "AUTH_PASSWORD_RESET")
+        )
+        assert event is None

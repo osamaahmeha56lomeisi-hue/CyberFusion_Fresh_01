@@ -115,6 +115,7 @@ def command_reset_admin_password() -> None:
         f"{revoked_count} existing session(s) were revoked; login throttling was not changed."
     )
 
+
 def command_grant_runtime_permissions() -> None:
     """Grant least-privilege table access to the non-owner cf_app role.
 

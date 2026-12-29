@@ -99,7 +99,9 @@ def command_reset_admin_password() -> None:
             raise SystemExit("Refusing password recovery outside the PostgreSQL runtime database.")
         db_role = db.execute(text("SELECT current_user")).scalar_one()
         if db_role != "cf_app":
-            raise SystemExit("Refusing password recovery unless connected as the cf_app runtime role.")
+            raise SystemExit(
+                "Refusing password recovery unless connected as the cf_app runtime role."
+            )
 
         try:
             revoked_count = reset_active_admin_password(db, username, password)

@@ -1,4 +1,6 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from sqlalchemy import select
@@ -151,3 +153,76 @@ def test_reset_changes_roll_back_atomically_on_failure(session_factory):
             select(AuditEvent).where(AuditEvent.action == "AUTH_PASSWORD_RESET")
         )
         assert event is None
+
+
+
+def _prepare_cli_password_reset(monkeypatch, dialect: str, current_role: str):
+    from app import cli
+
+    db = MagicMock()
+    db.__enter__.return_value = db
+    db.get_bind.return_value = SimpleNamespace(
+        dialect=SimpleNamespace(name=dialect)
+    )
+    db.execute.return_value.scalar_one.return_value = current_role
+    factory = Mock(return_value=db)
+    monkeypatch.setattr(cli, "get_settings", lambda: object())
+    monkeypatch.setattr(cli, "get_session_factory", lambda _settings: factory)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "resetadmin")
+    monkeypatch.setattr(
+        cli.getpass,
+        "getpass",
+        lambda _prompt: "replacement-password-value-2026",
+    )
+    return cli, db
+
+
+def test_cli_refuses_password_recovery_on_non_postgresql(monkeypatch):
+    cli, db = _prepare_cli_password_reset(monkeypatch, "sqlite", "cf_app")
+
+    with pytest.raises(SystemExit, match="PostgreSQL"):
+        cli.command_reset_admin_password()
+
+    db.execute.assert_not_called()
+    db.commit.assert_not_called()
+
+
+def test_cli_refuses_password_recovery_outside_cf_app(monkeypatch):
+    cli, db = _prepare_cli_password_reset(monkeypatch, "postgresql", "cf_migrator")
+
+    reset = Mock()
+    monkeypatch.setattr(cli, "reset_active_admin_password", reset)
+
+    with pytest.raises(SystemExit, match="cf_app"):
+        cli.command_reset_admin_password()
+
+    reset.assert_not_called()
+    db.commit.assert_not_called()
+
+
+def test_cli_commits_successful_reset_and_reports_revoked_sessions(monkeypatch, capsys):
+    cli, db = _prepare_cli_password_reset(monkeypatch, "postgresql", "cf_app")
+    reset = Mock(return_value=2)
+    monkeypatch.setattr(cli, "reset_active_admin_password", reset)
+
+    cli.command_reset_admin_password()
+
+    reset.assert_called_once_with(db, "resetadmin", "replacement-password-value-2026")
+    db.commit.assert_called_once()
+    db.rollback.assert_not_called()
+    assert "2 existing session(s) were revoked" in capsys.readouterr().out
+
+
+def test_cli_rolls_back_when_admin_recovery_service_rejects_account(monkeypatch):
+    cli, db = _prepare_cli_password_reset(monkeypatch, "postgresql", "cf_app")
+    monkeypatch.setattr(
+        cli,
+        "reset_active_admin_password",
+        Mock(side_effect=ValueError("No ACTIVE ADMIN account matches that username.")),
+    )
+
+    with pytest.raises(SystemExit, match="No ACTIVE ADMIN"):
+        cli.command_reset_admin_password()
+
+    db.rollback.assert_called_once()
+    db.commit.assert_not_called()

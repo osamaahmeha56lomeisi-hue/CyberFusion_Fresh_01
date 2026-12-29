@@ -57,19 +57,19 @@ def _create_account(session_factory, username: str, role_name: str, status: str 
 
 def test_reset_active_admin_hashes_password_revokes_sessions_and_audits(session_factory):
     user_id = _create_account(session_factory, "resetadmin", "ADMIN")
-    new_password = "new-secure-admin-password-2026"
+    new_secret = "new-secure-admin-password-2026"
 
     with session_factory() as db:
-        revoked_count = reset_active_admin_password(db, "resetadmin", new_password)
+        revoked_count = reset_active_admin_password(db, "resetadmin", new_secret)
         db.commit()
 
     assert revoked_count == 2
     with session_factory() as db:
         user = db.get(User, user_id)
         assert user is not None
-        assert user.password_hash != new_password
+        assert user.password_hash != new_secret
         assert user.password_hash.startswith("$argon2id$")
-        assert verify_password(new_password, user.password_hash)
+        assert verify_password(new_secret, user.password_hash)
         sessions = db.scalars(select(UserSession).where(UserSession.user_id == user_id)).all()
         assert len(sessions) == 2
         assert all(item.revoked_at is not None for item in sessions)
@@ -81,7 +81,7 @@ def test_reset_active_admin_hashes_password_revokes_sessions_and_audits(session_
         serialized = str(event.metadata_json)
         assert "local_cli_break_glass" in serialized
         assert "sessions_revoked" in serialized
-        assert new_password not in serialized
+        assert new_secret not in serialized
         assert user.password_hash not in serialized
         counters = db.scalars(select(LoginAttemptCounter)).all()
         assert len(counters) == 1
@@ -126,7 +126,11 @@ def test_reset_rejects_short_password(session_factory):
 def test_reset_changes_roll_back_atomically_on_failure(session_factory):
     user_id = _create_account(session_factory, "rollbackadmin", "ADMIN")
     with session_factory() as db:
-        original_hash = db.get(User, user_id).password_hash
+        original_user = db.get(User, user_id)
+        assert original_user is not None
+        original_hash = original_user.password_hash
+
+    with session_factory() as db:
         with pytest.raises(RuntimeError, match="force rollback"):
             with db.begin():
                 reset_active_admin_password(

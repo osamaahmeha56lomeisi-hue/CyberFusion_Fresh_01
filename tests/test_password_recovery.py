@@ -190,11 +190,13 @@ def test_cli_refuses_password_recovery_on_non_postgresql(monkeypatch):
 def test_cli_refuses_password_recovery_outside_cf_app(monkeypatch):
     cli, db = _prepare_cli_password_reset(monkeypatch, "postgresql", "cf_migrator")
 
+    reset = Mock()
+    monkeypatch.setattr(cli, "reset_active_admin_password", reset)
+
     with pytest.raises(SystemExit, match="cf_app"):
         cli.command_reset_admin_password()
 
-    cli.reset_active_admin_password = Mock()
-    cli.reset_active_admin_password.assert_not_called()
+    reset.assert_not_called()
     db.commit.assert_not_called()
 
 

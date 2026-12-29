@@ -4,17 +4,15 @@ import argparse
 import getpass
 import hashlib
 import re
-from datetime import UTC, datetime
 
-from sqlalchemy import create_engine, select, text, update
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.crypto import hash_password
 from app.db.session import get_session_factory
-from app.models import Role, User, UserSession, WorkerRegistration, utcnow
+from app.models import Role, User, WorkerRegistration, utcnow
 from app.security.rbac import seed_rbac
-from app.services.audit import record_audit_event
 from app.services.password_recovery import reset_active_admin_password
 
 

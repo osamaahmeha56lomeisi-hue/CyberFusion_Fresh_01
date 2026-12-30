@@ -254,6 +254,8 @@ else:
                 raise RuntimeError(f"Worker could not reach PostgreSQL: {network_result!r}")
             if "PASS_EXTERNAL_EGRESS_BLOCKED" not in network_result:
                 raise RuntimeError(f"Worker external egress test did not pass: {network_result!r}")
+            if "PASS_PUBLIC_DNS_BLOCKED" not in network_result:
+                raise RuntimeError(f"Worker public DNS test did not pass: {network_result!r}")
 
             deadline = time.monotonic() + 90
             manifests: list[dict] = []

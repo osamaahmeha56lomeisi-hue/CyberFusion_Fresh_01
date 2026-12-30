@@ -237,4 +237,17 @@ jobs:
           if (-not $verification.Contains('[string]$BaseUrl')) {
             throw "Gate 5.3 API verifier must expose a configurable BaseUrl parameter."
           }
-          Write-Host "PASS: Windows installer API-port and verification wiring."
+
+          $gate54 = Get-Content -LiteralPath "scripts/Install-Gate54.ps1" -Raw
+          foreach ($required in @(
+            "worker_isolated",
+            "External TCP egress unexpectedly succeeded",
+            "ReadonlyRootfs",
+            "no-new-privileges:true",
+            "GATE 5.4 ISOLATION DEPLOYMENT: PASS"
+          )) {
+            if (-not $gate54.Contains($required)) {
+              throw "Gate 5.4 installer is missing required isolation check: $required"
+            }
+          }
+          Write-Host "PASS: Windows installer API-port, Gate 5.3, and Gate 5.4 verification wiring."

@@ -135,7 +135,10 @@ if (-not $ready) {
 }
 
 Write-Host '[7/9] Create a fresh approved INTERNAL_NOOP job...' -ForegroundColor Cyan
-& .\scripts\verify-gate522.ps1 -BaseUrl $baseUrl
+$gate522Result = & .\scripts\verify-gate522.ps1 -BaseUrl $baseUrl
+if (-not $gate522Result.AssessmentId -or -not $gate522Result.JobId) {
+    throw 'Gate 5.2.2 verifier did not return the verified assessment and job IDs.'
+}
 
 Write-Host '[8/9] Run the preparation-only worker and verify its result...' -ForegroundColor Cyan
 $workerOutput = docker compose --profile worker run --rm --no-deps worker python -m app.worker.main --once
@@ -163,7 +166,7 @@ Write-Host "Job ID: $($workerResult.job_id)"
 Write-Host "Manifest ID: $($workerResult.manifest_id)"
 
 Write-Host 'Verify the persisted manifest through the API...' -ForegroundColor Cyan
-& .\scripts\verify-gate53.ps1 -BaseUrl $baseUrl -JobId $workerResult.job_id -ManifestId $workerResult.manifest_id
+& .\scripts\verify-gate53.ps1 -BaseUrl $baseUrl -AssessmentId $gate522Result.AssessmentId -JobId $workerResult.job_id -ManifestId $workerResult.manifest_id
 
 Write-Host '[9/9] Start the long-running preparation-only worker service...' -ForegroundColor Cyan
 docker compose --profile worker up -d worker

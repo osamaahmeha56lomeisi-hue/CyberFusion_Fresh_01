@@ -79,6 +79,10 @@ services:
     command: ["python", "-m", "app.worker.main"]
     networks:
       - worker_isolated
+    # Keep Docker service discovery for "db", but do not forward public DNS
+    # lookups to a host/upstream resolver from the worker namespace.
+    dns:
+      - 127.0.0.1
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m

@@ -241,6 +241,9 @@ jobs:
           $gate54 = Get-Content -LiteralPath "scripts/Install-Gate54.ps1" -Raw
           foreach ($required in @(
             "worker_isolated",
+            "docker compose config --format json",
+            "Existing migration service exited successfully",
+            "Migration service must be exited with code 0",
             "socket.getaddrinfo",
             "example.com",
             "PASS_PUBLIC_DNS_BLOCKED",

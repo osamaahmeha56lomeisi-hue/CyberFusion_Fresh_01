@@ -201,6 +201,19 @@ def main() -> None:
             isolated_network = f"{project_name}_worker_isolated"
             worker_container_id = _run_compose("ps", "-q", "worker").splitlines()[-1].strip()
             worker_inspect = json.loads(_run_docker("inspect", worker_container_id))[0]
+            host_config = worker_inspect["HostConfig"]
+            if host_config.get("ReadonlyRootfs") is not True:
+                raise RuntimeError("Worker root filesystem is not read-only")
+            if "ALL" not in (host_config.get("CapDrop") or []):
+                raise RuntimeError("Worker Linux capabilities were not all dropped")
+            if "no-new-privileges:true" not in (host_config.get("SecurityOpt") or []):
+                raise RuntimeError("Worker no-new-privileges security option is missing")
+            if host_config.get("PidsLimit") != 128:
+                raise RuntimeError("Worker PID limit is not 128")
+            if host_config.get("Memory") != 512 * 1024 * 1024:
+                raise RuntimeError("Worker memory limit is not 512 MiB")
+            if host_config.get("NanoCpus") != 1_000_000_000:
+                raise RuntimeError("Worker CPU limit is not 1.0 CPU")
             attached_networks = set(worker_inspect["NetworkSettings"]["Networks"])
             if attached_networks != {isolated_network}:
                 raise RuntimeError(

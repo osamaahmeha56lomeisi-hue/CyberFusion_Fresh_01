@@ -241,7 +241,8 @@ jobs:
           $gate54 = Get-Content -LiteralPath "scripts/Install-Gate54.ps1" -Raw
           foreach ($required in @(
             "worker_isolated",
-            "127.0.0.1",
+            "socket.getaddrinfo",
+            "example.com",
             "PASS_PUBLIC_DNS_BLOCKED",
             "External TCP egress unexpectedly succeeded",
             "ReadonlyRootfs",

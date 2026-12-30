@@ -57,8 +57,36 @@ if ($migrateContainer.State.Status -ne 'exited' -or $migrateContainer.State.Exit
 }
 Write-Host 'PASS: Existing migration service exited successfully (0).' -ForegroundColor Green
 
-Write-Host '[3/7] Stop the previous worker before changing its network...' -ForegroundColor Cyan
-Invoke-Docker compose --profile worker stop worker
+Write-Host '[3/7] Ensure the previous worker is stopped before changing its network...' -ForegroundColor Cyan
+# Compose v5.0.2 may hang on "compose stop" after the container has already
+# exited. Inspect the exact service container and skip the stop when it is not
+# running; use the Docker Engine directly only when a stop is actually needed.
+$workerLookup = @(docker compose --profile worker ps -a -q worker 2>&1)
+$previousWorkerId = [string]($workerLookup | Where-Object { "$_".Trim() } | Select-Object -First 1)
+if ([string]::IsNullOrWhiteSpace($previousWorkerId)) {
+    Write-Host 'No existing worker container found; continuing to controlled deployment.' -ForegroundColor Yellow
+}
+else {
+    $previousWorkerId = $previousWorkerId.Trim()
+    $previousWorkerInspect = @(docker inspect $previousWorkerId 2>&1)
+    $previousWorkerText = [string]($previousWorkerInspect -join [Environment]::NewLine)
+    try {
+        $previousWorker = @($previousWorkerText | ConvertFrom-Json -ErrorAction Stop)[0]
+    }
+    catch {
+        throw "Could not inspect the existing worker '$previousWorkerId'. Docker output: $previousWorkerText"
+    }
+    if ($previousWorker.State.Status -eq 'running') {
+        & docker stop --time 10 $previousWorkerId
+        if ($LASTEXITCODE -ne 0) {
+            throw "Docker Engine could not stop the existing worker '$previousWorkerId'."
+        }
+        Write-Host 'PASS: Existing worker stopped through Docker Engine.' -ForegroundColor Green
+    }
+    else {
+        Write-Host "PASS: Existing worker is already '$($previousWorker.State.Status)'; no stop command is needed." -ForegroundColor Green
+    }
+}
 
 Write-Host '[4/7] Recreate only PostgreSQL so it joins the dedicated worker network...' -ForegroundColor Cyan
 Write-Host 'The database container will restart; its named volume is not removed.' -ForegroundColor Yellow

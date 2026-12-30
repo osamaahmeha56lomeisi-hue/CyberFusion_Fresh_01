@@ -161,7 +161,11 @@ except socket.gaierror:
 else:
     raise SystemExit("Public DNS resolution unexpectedly succeeded")
 '@
-Invoke-Docker compose --profile worker exec -T worker python -c $probe
+$probeEncoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($probe))
+# Pass only an ASCII base64 payload through the Windows native-argument boundary.
+# This avoids PowerShell stripping Python string quotes from a multiline -c script.
+$probeRunner = "import base64; exec(compile(base64.b64decode('$probeEncoded'), '<gate54-probe>', 'exec'))"
+Invoke-Docker compose --profile worker exec -T worker python -c $probeRunner
 
 Write-Host '[7/7] Verify the worker remains running in preparation-only mode...' -ForegroundColor Cyan
 $workerState = [string](docker inspect --format '{{.State.Status}}' $workerId)

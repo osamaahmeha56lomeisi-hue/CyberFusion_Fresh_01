@@ -213,19 +213,21 @@ def main() -> None:
 
             # Positive control: the worker must reach PostgreSQL. Negative controls:
             # direct outbound TCP connections to public IPs must fail from this namespace.
-            network_probe = (
-                "import socket; "
-                "socket.create_connection(('db', 5432), timeout=3).close(); "
-                "print('PASS_DB_CONNECTIVITY'); "
-                "targets=('1.1.1.1', '9.9.9.9'); "
-                "forbidden=[]; "
-                "for host in targets:\n"
-                " try:\n  socket.create_connection((host, 443), timeout=3).close(); "
-  forbidden.append(host)\n"
-                " except OSError:\n  pass\n"
-                "if forbidden: raise SystemExit('External TCP egress unexpectedly succeeded: ' + ','.join(forbidden)); "
-                "print('PASS_EXTERNAL_EGRESS_BLOCKED')"
-            )
+            network_probe = """
+import socket
+socket.create_connection(("db", 5432), timeout=3).close()
+print("PASS_DB_CONNECTIVITY")
+forbidden = []
+for host in ("1.1.1.1", "9.9.9.9"):
+    try:
+        socket.create_connection((host, 443), timeout=3).close()
+        forbidden.append(host)
+    except OSError:
+        pass
+if forbidden:
+    raise SystemExit("External TCP egress unexpectedly succeeded: " + ",".join(forbidden))
+print("PASS_EXTERNAL_EGRESS_BLOCKED")
+"""
             network_result = _run_compose(
                 "--profile", "worker", "exec", "-T", "worker", "python", "-c", network_probe
             )

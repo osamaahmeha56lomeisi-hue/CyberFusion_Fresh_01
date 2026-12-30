@@ -32,13 +32,26 @@ if ([string]::IsNullOrWhiteSpace($isolatedNetwork)) {
 }
 
 Write-Host '[2/7] Confirm the existing migration service completed successfully...' -ForegroundColor Cyan
-$migrateId = [string](docker compose ps -a -q migrate | Select-Object -First 1)
-if ($LASTEXITCODE -ne 0 -or -not $migrateId) {
-    throw 'The existing migrate container was not found. Stop here and qualify migrations before deploying the worker.'
+# Do not use $LASTEXITCODE after a PowerShell pipeline: the pipeline can leave
+# a stale/-1 native exit code even when Compose returned a valid container ID.
+$migrateOutput = @(docker compose ps -a -q migrate 2>&1)
+$migrateId = [string]($migrateOutput | Where-Object { "$_".Trim() } | Select-Object -First 1)
+$migrateId = $migrateId.Trim()
+if ([string]::IsNullOrWhiteSpace($migrateId)) {
+    throw "The migration container lookup returned no ID. Compose output: $($migrateOutput -join ' ')"
 }
-$migrateText = [string](docker inspect $migrateId)
-if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the migration container.' }
-$migrateContainer = @($migrateText | ConvertFrom-Json)[0]
+$migrateInspectOutput = @(docker inspect $migrateId 2>&1)
+$migrateText = [string]($migrateInspectOutput -join [Environment]::NewLine)
+try {
+    $migrateContainer = @($migrateText | ConvertFrom-Json -ErrorAction Stop)[0]
+}
+catch {
+    throw "Could not parse migration container inspection for ID '$migrateId'. Docker output: $migrateText"
+}
+if ($migrateContainer.Config.Labels.'com.docker.compose.project' -ne $composeModel.name -or
+    $migrateContainer.Config.Labels.'com.docker.compose.service' -ne 'migrate') {
+    throw 'The inspected container is not the migration service for the active Compose project.'
+}
 if ($migrateContainer.State.Status -ne 'exited' -or $migrateContainer.State.ExitCode -ne 0) {
     throw "Migration service must be exited with code 0. Found status '$($migrateContainer.State.Status)' and exit code '$($migrateContainer.State.ExitCode)'."
 }

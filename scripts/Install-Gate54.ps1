@@ -93,6 +93,12 @@ for host in ("1.1.1.1", "9.9.9.9"):
 if forbidden:
     raise SystemExit("External TCP egress unexpectedly succeeded: " + ",".join(forbidden))
 print("PASS_EXTERNAL_EGRESS_BLOCKED")
+try:
+    socket.getaddrinfo("example.com", 443)
+except socket.gaierror:
+    print("PASS_PUBLIC_DNS_BLOCKED")
+else:
+    raise SystemExit("Public DNS resolution unexpectedly succeeded")
 '@
 Invoke-Docker compose --profile worker exec -T worker python -c $probe
 

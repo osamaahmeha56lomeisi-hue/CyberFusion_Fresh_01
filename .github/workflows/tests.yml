@@ -51,7 +51,8 @@ jobs:
             "Initialize-CyberFusion.ps1",
             "scripts/Install-Gate53.ps1",
             "scripts/verify-gate522.ps1",
-            "scripts/verify-gate53.ps1"
+            "scripts/verify-gate53.ps1",
+            "scripts/Install-Gate54.ps1"
           )
           foreach ($file in $files) {
             $tokens = $null

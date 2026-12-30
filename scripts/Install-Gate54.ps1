@@ -3,7 +3,9 @@ Set-StrictMode -Version Latest
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 
 function Invoke-Docker {
-    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$DockerArgs)
+    # Use PowerShell's automatic $args collection instead of parameter binding.
+    # This reliably accepts native CLI argument lists such as: compose up -d db.
+    $DockerArgs = @($args)
     & docker @DockerArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Docker command failed: docker $($DockerArgs -join ' ')"

@@ -120,3 +120,8 @@ Write-Host "Assessment ID: $($assessment.id)"
 Write-Host "Job ID: $($queued.job.id)"
 Write-Host 'Job Type: INTERNAL_NOOP'
 Write-Host 'Job State: QUEUED (not executed; workers/tools remain disabled in Gate 5.2.2)'
+
+[PSCustomObject]@{
+    AssessmentId = [string]$assessment.id
+    JobId = [string]$queued.job.id
+}

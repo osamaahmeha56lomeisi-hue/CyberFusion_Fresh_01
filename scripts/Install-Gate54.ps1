@@ -168,13 +168,24 @@ $probeRunner = "import base64; exec(compile(base64.b64decode('$probeEncoded'), '
 Invoke-Docker compose --profile worker exec -T worker python -c $probeRunner
 
 Write-Host '[7/7] Verify the worker remains running in preparation-only mode...' -ForegroundColor Cyan
-$workerState = [string](docker inspect --format '{{.State.Status}}' $workerId)
-if ($LASTEXITCODE -ne 0 -or $workerState.Trim() -ne 'running') {
-    throw 'Worker is not running.'
+# The worker process can take a few seconds to emit its startup banner after
+# Compose reports the container as running. Poll the container directly rather
+# than treating an immediate, empty log read as a deployment failure.
+$preparationBannerFound = $false
+for ($i = 0; $i -lt 30; $i++) {
+    $workerState = [string](docker inspect --format '{{.State.Status}}' $workerId)
+    if ($LASTEXITCODE -ne 0 -or $workerState.Trim() -ne 'running') {
+        throw "Worker stopped before preparation-only verification. Current state: '$($workerState.Trim())'."
+    }
+    $logs = [string](docker logs --tail 80 $workerId 2>&1)
+    if ($LASTEXITCODE -eq 0 -and $logs -match 'Worker supervisor started; preparation-only mode; tools and network execution disabled') {
+        $preparationBannerFound = $true
+        break
+    }
+    Start-Sleep -Seconds 2
 }
-$logs = [string](docker compose --profile worker logs --no-color --tail=80 worker)
-if ($LASTEXITCODE -ne 0 -or $logs -notmatch 'Worker supervisor started; preparation-only mode') {
-    throw 'Worker preparation-only startup banner was not found.'
+if (-not $preparationBannerFound) {
+    throw 'Worker remained running but the preparation-only startup banner was not observed within 60 seconds.'
 }
 
 docker compose ps -a

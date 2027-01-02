@@ -97,3 +97,18 @@ Merge this source release into the existing project folder, keeping `.env` and t
 ### Gate 5.3.1 permission hotfix
 
 The 5.3.1 hotfix adds the missing read-only `cf_worker` grant for `scope_snapshot_targets`, required by SQLAlchemy select-in loading of `ScopeSnapshot.targets`. Apply it using `scripts/Install-Gate53.ps1`; preserve the existing `.env` and PostgreSQL volume.
+
+
+## Gate 5.4 — Worker network isolation
+
+Gate 5.4 adds a dedicated internal Docker network for the preparation-only worker. The worker can reach PostgreSQL through the private `worker_isolated` network, but it is not attached to the default Compose network. Public DNS forwarding is disabled for the worker, and the container runs with a read-only root filesystem, dropped Linux capabilities, no-new-privileges, and CPU/memory/PID limits.
+
+On the existing Windows workspace, update to the Gate 5.4 branch and run:
+
+```powershell
+.\scripts\Install-Gate54.ps1
+```
+
+This restarts the PostgreSQL container briefly so it can join the new network, but preserves the existing named database volume and `.env`. It does not recreate the API or migration service and does not run any security tools. Never use `docker compose down -v`.
+
+See [docs/GATE-5.4-WORKER-ISOLATION.md](docs/GATE-5.4-WORKER-ISOLATION.md) for the network topology, runtime restrictions, verification criteria, and residual limitations. Passing these Compose checks alone does not authorize scanner execution; host-level egress policy and further adversarial tests are still required.

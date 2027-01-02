@@ -15,6 +15,9 @@ services:
     volumes:
       - cyberfusion_pgdata_fresh01:/var/lib/postgresql/data
       - ./infra/postgres/init/010-create-application-roles.sh:/docker-entrypoint-initdb.d/010-create-application-roles.sh:ro
+    networks:
+      - default
+      - worker_isolated
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U cf_bootstrap -d \"$${POSTGRES_DB}\""]
       interval: 5s
@@ -74,6 +77,23 @@ services:
       WORKER_LEASE_SECONDS: "60"
       LOG_LEVEL: INFO
     command: ["python", "-m", "app.worker.main"]
+    networks:
+      - worker_isolated
+    # Keep Docker service discovery for "db", but do not forward public DNS
+    # lookups to a host/upstream resolver from the worker namespace.
+    dns:
+      - 127.0.0.1
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    init: true
     depends_on:
       db:
         condition: service_healthy
@@ -83,3 +103,8 @@ services:
 
 volumes:
   cyberfusion_pgdata_fresh01:
+
+networks:
+  default: {}
+  worker_isolated:
+    internal: true

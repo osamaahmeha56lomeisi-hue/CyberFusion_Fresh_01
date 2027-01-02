@@ -2,9 +2,9 @@ name: tests
 
 on:
   push:
-    branches: [main, "feature/**"]
+    branches: [main, "feature/**", "feat/**", "fix/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "audit/**", "fix/**"]
 
 permissions:
   contents: read
@@ -51,7 +51,8 @@ jobs:
             "Initialize-CyberFusion.ps1",
             "scripts/Install-Gate53.ps1",
             "scripts/verify-gate522.ps1",
-            "scripts/verify-gate53.ps1"
+            "scripts/verify-gate53.ps1",
+            "scripts/Install-Gate54.ps1"
           )
           foreach ($file in $files) {
             $tokens = $null
@@ -236,4 +237,23 @@ jobs:
           if (-not $verification.Contains('[string]$BaseUrl')) {
             throw "Gate 5.3 API verifier must expose a configurable BaseUrl parameter."
           }
-          Write-Host "PASS: Windows installer API-port and verification wiring."
+
+          $gate54 = Get-Content -LiteralPath "scripts/Install-Gate54.ps1" -Raw
+          foreach ($required in @(
+            "worker_isolated",
+            "docker compose config --format json",
+            "Existing migration service exited successfully",
+            "Migration service must be exited with code 0",
+            "socket.getaddrinfo",
+            "example.com",
+            "PASS_PUBLIC_DNS_BLOCKED",
+            "External TCP egress unexpectedly succeeded",
+            "ReadonlyRootfs",
+            "no-new-privileges:true",
+            "GATE 5.4 ISOLATION DEPLOYMENT: PASS"
+          )) {
+            if (-not $gate54.Contains($required)) {
+              throw "Gate 5.4 installer is missing required isolation check: $required"
+            }
+          }
+          Write-Host "PASS: Windows installer API-port, Gate 5.3, and Gate 5.4 verification wiring."

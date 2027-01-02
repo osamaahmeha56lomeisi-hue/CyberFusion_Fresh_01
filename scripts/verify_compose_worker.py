@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -33,6 +34,20 @@ def _run_compose(*args: str) -> str:
         capture_output=True,
         text=True,
         timeout=90,
+    )
+    return completed.stdout.strip()
+
+
+def _run_docker(*args: str) -> str:
+    docker_cli = shutil.which("docker")
+    if docker_cli is None:
+        raise RuntimeError("Docker CLI was not found on PATH")
+    completed = subprocess.run(  # noqa: S603
+        [docker_cli, *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     return completed.stdout.strip()
 
@@ -180,6 +195,67 @@ def main() -> None:
                 raise RuntimeError(
                     f"Worker container did not connect as cf_worker: {worker_user!r}"
                 )
+
+            # Verify the effective Docker network attachment, not just the Compose YAML.
+            project_name = os.environ.get("COMPOSE_PROJECT_NAME", "cyberfusion_fresh01")
+            isolated_network = f"{project_name}_worker_isolated"
+            worker_container_id = _run_compose("ps", "-q", "worker").splitlines()[-1].strip()
+            worker_inspect = json.loads(_run_docker("inspect", worker_container_id))[0]
+            host_config = worker_inspect["HostConfig"]
+            if host_config.get("ReadonlyRootfs") is not True:
+                raise RuntimeError("Worker root filesystem is not read-only")
+            if "ALL" not in (host_config.get("CapDrop") or []):
+                raise RuntimeError("Worker Linux capabilities were not all dropped")
+            if "no-new-privileges:true" not in (host_config.get("SecurityOpt") or []):
+                raise RuntimeError("Worker no-new-privileges security option is missing")
+            if host_config.get("PidsLimit") != 128:
+                raise RuntimeError("Worker PID limit is not 128")
+            if host_config.get("Memory") != 512 * 1024 * 1024:
+                raise RuntimeError("Worker memory limit is not 512 MiB")
+            if host_config.get("NanoCpus") != 1_000_000_000:
+                raise RuntimeError("Worker CPU limit is not 1.0 CPU")
+            attached_networks = set(worker_inspect["NetworkSettings"]["Networks"])
+            if attached_networks != {isolated_network}:
+                raise RuntimeError(
+                    "Worker must be attached only to the dedicated isolated network; "
+                    f"found {sorted(attached_networks)!r}"
+                )
+            network_inspect = json.loads(_run_docker("network", "inspect", isolated_network))[0]
+            if network_inspect.get("Internal") is not True:
+                raise RuntimeError("Worker Docker network is not marked Internal")
+
+            # Positive control: the worker must reach PostgreSQL. Negative controls:
+            # direct outbound TCP connections to public IPs must fail from this namespace.
+            network_probe = """
+import socket
+socket.create_connection(("db", 5432), timeout=3).close()
+print("PASS_DB_CONNECTIVITY")
+forbidden = []
+for host in ("1.1.1.1", "9.9.9.9"):
+    try:
+        socket.create_connection((host, 443), timeout=3).close()
+        forbidden.append(host)
+    except OSError:
+        pass
+if forbidden:
+    raise SystemExit("External TCP egress unexpectedly succeeded: " + ",".join(forbidden))
+print("PASS_EXTERNAL_EGRESS_BLOCKED")
+try:
+    socket.getaddrinfo("example.com", 443)
+except socket.gaierror:
+    print("PASS_PUBLIC_DNS_BLOCKED")
+else:
+    raise SystemExit("Public DNS resolution unexpectedly succeeded")
+"""
+            network_result = _run_compose(
+                "--profile", "worker", "exec", "-T", "worker", "python", "-c", network_probe
+            )
+            if "PASS_DB_CONNECTIVITY" not in network_result:
+                raise RuntimeError(f"Worker could not reach PostgreSQL: {network_result!r}")
+            if "PASS_EXTERNAL_EGRESS_BLOCKED" not in network_result:
+                raise RuntimeError(f"Worker external egress test did not pass: {network_result!r}")
+            if "PASS_PUBLIC_DNS_BLOCKED" not in network_result:
+                raise RuntimeError(f"Worker public DNS test did not pass: {network_result!r}")
 
             deadline = time.monotonic() + 90
             manifests: list[dict] = []

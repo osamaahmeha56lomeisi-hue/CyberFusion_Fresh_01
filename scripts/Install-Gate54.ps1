@@ -112,7 +112,7 @@ if (-not $dbReady) {
 }
 
 Write-Host '[5/7] Recreate the worker with the isolated network and runtime restrictions...' -ForegroundColor Cyan
-Invoke-Docker compose --profile worker up -d --no-deps --force-recreate worker
+Invoke-Docker compose --ansi never --progress plain --profile worker up -d --no-deps --force-recreate worker
 
 $workerId = [string](docker compose --profile worker ps -q worker | Select-Object -First 1)
 if (-not $workerId) { throw 'Worker container could not be located.' }
